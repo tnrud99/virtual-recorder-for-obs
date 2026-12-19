@@ -1,8 +1,14 @@
 # Virtual Recorder for React Central
 
-An OBS Studio plugin that records a reaction session in one go: your webcam
-and microphone, the YouTube video you are reacting to, and a sync file that
-remembers every play, pause, and seek.
+An OBS Studio plugin for reaction videos that keeps the original out of your
+recording. A reaction video usually bakes the original into the file. Virtual
+Recorder records your scene without the YouTube player, plus a sync file that
+remembers every play, pause, and seek, so React Central can play your reaction
+alongside the original on YouTube. It also saves a normal combined video.
+
+**Download:** [virtuedit.com/virtual-recorder](https://virtuedit.com/virtual-recorder)
+(macOS and Windows, with a setup guide). Release files and SHA-256 checksums are
+on [GitHub Releases](https://github.com/tnrud99/virtuedit-downloads/releases).
 
 Virtual Recorder is an independent third-party plugin for OBS Studio. It is
 not developed or endorsed by the OBS Project.
