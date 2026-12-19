@@ -4,7 +4,7 @@ Maintainer notes for building, packaging, and releasing Virtual Recorder. End-us
 
 ## Verified targets
 
-Each plugin build is compiled and tested against an explicit OBS version (currently OBS Studio 32.1.2; see `buildspec.json`). CI checks the OBS latest-stable release weekly and fails clearly when the verified pin needs a compatibility update. Future OBS releases are verified before the supported version in this repository is updated.
+Each plugin build is compiled against an explicit OBS version (currently OBS Studio 32.1.2; see `buildspec.json`). That build is tested on every OBS version listed in `verifiedObsVersions` in `buildspec.json` (currently 32.1.2 and 33.0.3). CI checks the OBS latest-stable release weekly and fails clearly when it is not in that list. Future OBS releases are verified before the supported version in this repository is updated.
 
 Each release archive includes the GPL/LGPL license texts, third-party notices, and exact source/build references for the bundled FFmpeg and statically linked libwebsockets components. See `SOURCE_CODE.txt` inside the plugin package.
 
@@ -23,7 +23,7 @@ platform has no update notice. Example for the `macos-arm64` entry:
 {
   "version": "1.0.1",
   "minObsVersion": "32.1.2",
-  "maxObsVersion": "32.1.2",
+  "maxObsVersion": "33.0.3",
   "minOsVersion": "12.0",
   "downloadUrl": "https://virtuedit.com/download#recorder"
 }

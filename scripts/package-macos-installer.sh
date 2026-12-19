@@ -106,7 +106,7 @@ you react to, and a sync file in one session folder.
 
 Before you continue:
 - Quit OBS Studio. If it is open, the installer will ask you to close it.
-- Requires OBS Studio 32.1.2 and macOS $minimum_os or later.
+- Requires OBS Studio 32.1.2 or 33.0.3 and macOS $minimum_os or later.
 
 The plugin is installed for your user account only.
 

@@ -28,7 +28,7 @@ Keep the `_reaction` video and the `_sync.json` file together.
 
 ## Requirements
 
-- OBS Studio **32.1.2** (this is the version we tested; other versions are not verified)
+- OBS Studio **32.1.2** or **33.0.3** (the versions we tested; other versions are not verified)
 - macOS 12 or later (Apple Silicon or Intel) or Windows 10/11 (64-bit)
 - Internet access while recording, to load the YouTube player
 

@@ -25,16 +25,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify pinned OBS is latest stable
+      - name: Verify latest stable OBS has been tested
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pinned="$(jq -r '.dependencies["obs-studio"].version' buildspec.json)"
           latest="$(gh api repos/obsproject/obs-studio/releases/latest --jq .tag_name)"
-          test -n "$pinned"
-          test "$pinned" = "$latest" || {
-            echo "Pinned OBS $pinned is not the latest stable OBS $latest."
-            echo "Verify compatibility, then update all release pins and checksums."
+          test -n "$latest"
+          jq -e --arg v "$latest" '.verifiedObsVersions | index($v)' buildspec.json >/dev/null || {
+            echo "Latest stable OBS $latest has not been tested with this plugin."
+            echo "Tested versions: $(jq -r '.verifiedObsVersions | join(", ")' buildspec.json)"
+            echo "Record and check a session on OBS $latest, then add it to verifiedObsVersions in buildspec.json."
             exit 1
           }
 
