@@ -20,6 +20,9 @@
 #include <QGridLayout>
 #include <QIcon>
 #include <QListWidgetItem>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPen>
 #include <QPixmap>
 #include <QSizePolicy>
 #include <QScreen>
@@ -844,7 +847,35 @@ static QIcon makeExternalLinkIcon()
 	return QIcon(QPixmap(externalLinkXpm));
 }
 
+static QIcon makeBookIcon()
+{
+	// Drawn at twice the size so it stays sharp on high-density screens.
+	QPixmap pixmap(32, 32);
+	pixmap.setDevicePixelRatio(2.0);
+	pixmap.fill(Qt::transparent);
+
+	QPainterPath book;
+	book.moveTo(8.0, 4.5);
+	book.cubicTo(6.5, 3.3, 4.2, 3.0, 1.75, 3.0);
+	book.lineTo(1.75, 12.0);
+	book.cubicTo(4.2, 12.0, 6.5, 12.3, 8.0, 13.5);
+	book.cubicTo(9.5, 12.3, 11.8, 12.0, 14.25, 12.0);
+	book.lineTo(14.25, 3.0);
+	book.cubicTo(11.8, 3.0, 9.5, 3.3, 8.0, 4.5);
+	book.lineTo(8.0, 13.5);
+
+	QPainter painter(&pixmap);
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.setPen(QPen(QColor(0xC4, 0xCA, 0xD4), 1.3, Qt::SolidLine,
+			    Qt::RoundCap, Qt::RoundJoin));
+	painter.drawPath(book);
+	return QIcon(pixmap);
+}
+
 static const char *APP_TITLE = "Virtual Recorder";
+// Opens past the install part. Released plugins keep this address, so the page
+// and its anchor must stay.
+static const char *GUIDE_URL = "https://virtuedit.com/guide#recorder-use";
 static const char *PLAYER_BUTTON_LABEL = "Open YouTube Controls";
 static const int READY_STEP_VIDEO = 2;
 static const int READY_STEP_LAYOUT = 3;
@@ -1542,6 +1573,19 @@ void VirtuEditDock::updateReleaseNoticeVisibility()
 				  !obs_frontend_recording_active());
 }
 
+static QPushButton *makeGuideButton()
+{
+	QPushButton *button = new QPushButton("Guide");
+	button->setIcon(makeBookIcon());
+	button->setIconSize(QSize(14, 14));
+	button->setStyleSheet(STYLE_SKIP_BTN);
+	button->setToolTip("Open the guide in your browser.");
+	QObject::connect(button, &QPushButton::clicked, button, []() {
+		FfmpegExtract::openInBrowser(GUIDE_URL);
+	});
+	return button;
+}
+
 // --- Setup Page ---
 
 void VirtuEditDock::setupSetupPage()
@@ -1559,6 +1603,7 @@ void VirtuEditDock::setupSetupPage()
 	title->setStyleSheet(STYLE_BRAND_TITLE);
 	title->setWordWrap(true);
 	setupHeaderRow->addWidget(title, 1);
+	setupHeaderRow->addWidget(makeGuideButton(), 0, Qt::AlignTop);
 
 	layout->addWidget(setupHeader);
 
@@ -2198,6 +2243,8 @@ void VirtuEditDock::setupReadyPage()
 	readyTitleLabel->setStyleSheet(STYLE_BRAND_TITLE);
 	titleRow->addWidget(readyTitleLabel);
 	titleRow->addStretch();
+	readyGuideBtn = makeGuideButton();
+	titleRow->addWidget(readyGuideBtn, 0, Qt::AlignTop);
 	layout->addLayout(titleRow);
 
 	readyCaptionLabel = new QLabel("");
@@ -3263,6 +3310,8 @@ void VirtuEditDock::updateReadiness()
 		else
 			readyTitleLabel->setText("Step 5 - Record");
 	}
+	if (readyGuideBtn)
+		readyGuideBtn->setVisible(!recordingBusy);
 	if (readyCaptionLabel) {
 		readyCaptionLabel->clear();
 		readyCaptionLabel->setVisible(false);

@@ -141,6 +141,7 @@ private:
 	// Ready page
 	QWidget *readyPage = nullptr;
 	QLabel *readyTitleLabel = nullptr;
+	QPushButton *readyGuideBtn = nullptr;
 	QLabel *readyCaptionLabel = nullptr;
 	QWidget *readyNavWidget = nullptr;
 	QPushButton *backStepBtn = nullptr;
