@@ -1,5 +1,6 @@
 #pragma once
 
+#include "overlay-limits.hpp"
 #include <obs.h>
 #include <obs-module.h>
 #include "reaction-encoder-settings.hpp"
@@ -149,6 +150,7 @@ private:
 	bool playerControlsSizeInitialized = false;
 	bool sceneSignalsConnected = false;
 	bool updatingBrowserTransform = false;
+	VirtueditOverlayLimiter overlayLimiter;
 	void saveConfig();
 	void loadConfig();
 	void writeAudioRestoreBackup(obs_data_t *data) const;

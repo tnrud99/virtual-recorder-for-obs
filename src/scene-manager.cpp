@@ -31,7 +31,7 @@ static const char *OLDEST_BROWSER_SOURCE_NAME = "VirtuEdit-YouTube";
 static const float DEFAULT_PIP_SIZE = 0.45f;
 static const float DEFAULT_PIP_RIGHT_MARGIN = 0.03f;
 static const float DEFAULT_PIP_TOP = 0.05f;
-static const float PIP_ASPECT = 16.0f / 9.0f;
+static const float PIP_ASPECT = VIRTUEDIT_OVERLAY_ASPECT;
 static const float TRANSFORM_EPSILON = 0.5f;
 
 static float pipHeightForWidth(float width)
@@ -779,6 +779,7 @@ bool SceneManager::addBrowserSource(obs_source_t *browserSrc)
 					browserUuid = obs_source_get_uuid(src);
 					obs_source_set_name(src, BROWSER_SOURCE_NAME);
 				}
+				syncBrowserOverlayTransform();
 				blog(LOG_INFO,
 				     "[VirtuEdit] Browser source reused (uuid)");
 				return true;
@@ -818,6 +819,7 @@ bool SceneManager::addBrowserSource(obs_source_t *browserSrc)
 			}
 		}
 		if (browserItem) {
+			syncBrowserOverlayTransform();
 			saveConfig();
 			blog(LOG_INFO,
 			     "[VirtuEdit] Browser source reused (name)");
@@ -984,20 +986,10 @@ bool SceneManager::syncBrowserOverlayTransform()
 		bounds.y = pipHeightForWidth(bounds.x);
 
 	bool changed = false;
-	struct vec2 nextBounds = {bounds.x, pipHeightForWidth(bounds.x)};
-	if (nextBounds.x > canvasW) {
-		nextBounds.x = canvasW;
-		nextBounds.y = pipHeightForWidth(nextBounds.x);
-	}
-	if (nextBounds.y > canvasH) {
-		nextBounds.y = canvasH;
-		nextBounds.x = nextBounds.y * PIP_ASPECT;
-	}
-
-	const float maxX = std::max(0.0f, canvasW - nextBounds.x);
-	const float maxY = std::max(0.0f, canvasH - nextBounds.y);
-	struct vec2 nextPos = {clampFloat(pos.x, 0.0f, maxX),
-			       clampFloat(pos.y, 0.0f, maxY)};
+	const VirtueditOverlayRect next = overlayLimiter.apply(
+		{pos.x, pos.y, bounds.x, bounds.y}, canvasW, canvasH);
+	struct vec2 nextBounds = {next.w, next.h};
+	struct vec2 nextPos = {next.x, next.y};
 
 	updatingBrowserTransform = true;
 	obs_sceneitem_set_bounds_type(browserItem, OBS_BOUNDS_SCALE_INNER);
@@ -1956,6 +1948,8 @@ bool SceneManager::restoreFromConfig()
 			browserItem = obs_scene_find_source_recursive(
 				scene, obs_source_get_name(bSrc));
 			obs_source_release(bSrc);
+			// Bring a layout saved by an older version into range.
+			syncBrowserOverlayTransform();
 		}
 	}
 

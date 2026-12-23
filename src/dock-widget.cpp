@@ -2461,7 +2461,7 @@ void VirtuEditDock::setupReadyPage()
 	scenePanelLayout->addWidget(sceneLayoutLabel);
 
 	sceneLayoutNoteLabel = new QLabel(
-		"Drag or resize it there if needed. This position is saved with the Sync File.");
+		"Drag or resize it there if needed (35% to 70% of the width). This position is saved with the Sync File.");
 	sceneLayoutNoteLabel->setStyleSheet(STYLE_STEP_NOTE);
 	sceneLayoutNoteLabel->setWordWrap(true);
 	scenePanelLayout->addWidget(sceneLayoutNoteLabel);
@@ -3531,7 +3531,7 @@ void VirtuEditDock::updateReadiness()
 	}
 	if (sceneLayoutNoteLabel) {
 		sceneLayoutNoteLabel->setText(
-			QStringLiteral("Drag or resize it there if needed. This position is saved with the Sync File."));
+			QStringLiteral("Drag or resize it there if needed (35% to 70% of the width). This position is saved with the Sync File."));
 		sceneLayoutNoteLabel->setStyleSheet(STYLE_STEP_NOTE);
 	}
 	if (readyStatusWidget)

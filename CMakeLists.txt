@@ -208,4 +208,15 @@ if(BUILD_TESTING)
         AUTORCC OFF
     )
     add_test(NAME audio-track-selection COMMAND audio-track-selection-test)
+
+    add_executable(overlay-limits-test
+        tests/overlay-limits.cpp
+    )
+    target_include_directories(overlay-limits-test PRIVATE src)
+    set_target_properties(overlay-limits-test PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        AUTORCC OFF
+    )
+    add_test(NAME overlay-limits COMMAND overlay-limits-test)
 endif()
