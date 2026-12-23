@@ -258,4 +258,29 @@ if(BUILD_TESTING)
         AUTORCC OFF
     )
     add_test(NAME recorder-update COMMAND recorder-update-test)
+
+    # Needs a finished package, so CI runs it after packaging.
+    add_executable(packaged-plugin-test
+        tests/packaged-plugin.cpp
+        src/ffmpeg-extract.cpp
+        src/json-export.cpp
+        src/scene-manager.cpp
+        src/webcam-recorder.cpp
+        src/websocket-server.cpp
+        src/youtube-controller.cpp
+    )
+    foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS LINK_LIBRARIES
+            LINK_OPTIONS)
+        get_target_property(value ${PROJECT_NAME} ${property})
+        if(value)
+            set_target_properties(packaged-plugin-test PROPERTIES
+                ${property} "${value}")
+        endif()
+    endforeach()
+    set_target_properties(packaged-plugin-test PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        AUTORCC OFF
+        BUILD_RPATH "${OBS_LIB_DIR}"
+    )
 endif()

@@ -309,6 +309,17 @@ jobs:
           & scripts/verify-windows-install.ps1 `
             -PluginDir (Join-Path $extractDir "virtuedit-obs")
 
+      - name: Run the packaged plugin code
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\obs-windows\bin\64bit;$env:PATH"
+          $test = Get-ChildItem build-windows -Recurse -Filter packaged-plugin-test.exe | Select-Object -First 1
+          $plugin = Join-Path $env:RUNNER_TEMP "virtuedit-windows-package\virtuedit-obs"
+          $work = Join-Path $env:RUNNER_TEMP "plugin test"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          & $test.FullName "$plugin\virtuedit-obs.dll" "$plugin\data" tests/fixtures/recorder-remux.mkv tests/packaged-plugin.mjs $work
+          if ($LASTEXITCODE -ne 0) { throw "The packaged plugin code failed on Windows" }
+
       - name: Install and uninstall with the .bat files
         shell: pwsh
         run: |

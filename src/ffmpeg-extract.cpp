@@ -116,12 +116,14 @@ static bool allowSystemFfmpegFallback()
 std::string FfmpegExtract::findFfmpeg()
 {
 	// 1. Check plugin data directory (bundled ffmpeg)
+	// obs_module_file() returns null unless this exact name exists.
+#ifdef _WIN32
+	char *dataPath = obs_module_file("ffmpeg.exe");
+#else
 	char *dataPath = obs_module_file("ffmpeg");
+#endif
 	if (dataPath) {
 		std::string bundled = dataPath;
-#ifdef _WIN32
-		bundled += ".exe";
-#endif
 		bfree(dataPath);
 		if (fileExists(bundled)) {
 			blog(LOG_INFO, "[VirtuEdit] Using bundled ffmpeg: %s",
