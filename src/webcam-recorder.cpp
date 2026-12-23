@@ -311,6 +311,7 @@ bool WebcamRecorder::start(obs_scene_t *reactionScene, obs_source_t *excludeSrc,
 	scene = obs_scene_duplicate(reactionScene,
 				    "Virtual Recorder Reaction Record",
 				    OBS_SCENE_DUP_PRIVATE_REFS);
+	holdsScene = scene != nullptr;
 	if (!scene) {
 		blog(LOG_ERROR,
 		     "[VirtuEdit] ReactionRecorder: failed to duplicate reaction scene");
@@ -680,4 +681,12 @@ void WebcamRecorder::cleanup()
 		obs_scene_release(scene);
 		scene = nullptr;
 	}
+	holdsScene = false;
+}
+
+void WebcamRecorder::waitForSceneRelease() const
+{
+	// The finalize thread waits up to 5 seconds for the output to stop.
+	for (int i = 0; i < 300 && holdsScene && finalizing; i++)
+		os_sleep_ms(20);
 }

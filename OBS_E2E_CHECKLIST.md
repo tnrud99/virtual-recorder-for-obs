@@ -197,6 +197,8 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 - Quit OBS while recording is active and confirm shutdown does not crash and the
   reaction MKV remains available for recovery.
 - Quit OBS while reaction remux is finalizing and confirm shutdown does not crash.
+- Quit OBS and open it again. Confirm it does not report a crash or unclean shutdown.
+- Switch to another scene collection and back, also while recording. Confirm OBS stays open and YouTube Controls work again.
 - Reload/unload the plugin and confirm the Virtual Recorder dock is removed cleanly.
 - After a successful smoke recording, run:
   - `REQUIRE_RECORDING=1 scripts/check-obs-log.sh`

@@ -688,11 +688,13 @@ void SceneManager::releaseSceneRef()
 
 SceneManager::~SceneManager()
 {
-	if (trackSetupActive)
-		restoreAudioTracks();
-	if (sceneItemLockBackupActive)
-		lockSceneItems(false);
+	// OBS has saved its scenes by now, so audio tracks and locks changed for a
+	// recording are restored from the config the next time OBS starts.
+	releaseSources();
+}
 
+void SceneManager::releaseSources()
+{
 	releaseSourceRef(webcamSrc);
 	releaseSourceRef(micSrc);
 	releaseSceneRef();

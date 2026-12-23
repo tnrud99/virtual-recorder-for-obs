@@ -54,6 +54,8 @@ public:
 	// when needed (async).
 	// onFinalize fires (on a background thread) with the resulting path.
 	void stop(const std::string &finalFormat, FinalizeCallback onFinalize);
+	// After stop(), wait until the copy of the scene is released.
+	void waitForSceneRelease() const;
 
 	// Called on an OBS thread when the recording ends before stop().
 	void setInterruptedCallback(std::function<void(Problem)> callback)
@@ -88,6 +90,7 @@ private:
 	obs_output_t *fileOutput = nullptr;
 	std::atomic<bool> active{false};
 	std::atomic<bool> finalizing{false};
+	std::atomic<bool> holdsScene{false};
 	std::atomic<bool> stopRequested{false};
 	std::atomic<bool> stoppedEarly{false};
 	uint64_t startedAtNs = 0;

@@ -5,6 +5,7 @@
 #include <QList>
 #include <QMainWindow>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 #include "dock-widget.hpp"
 #include "youtube-controller.hpp"
@@ -13,12 +14,16 @@
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("virtuedit-obs", "en-US")
 
-static VirtuEditDock *dock = nullptr;
+// OBS deletes its main window, and these with it, before it unloads plugins.
+static QPointer<VirtuEditDock> dock;
 static YouTubeController *ytController = nullptr;
 static SceneManager *sceneMgr = nullptr;
-static QMainWindow *mainWindow = nullptr;
-static QDockWidget *dockWrapper = nullptr;
-static QAction *toolsMenuAction = nullptr;
+static QPointer<QMainWindow> mainWindow;
+static QPointer<QDockWidget> dockWrapper;
+static QPointer<QAction> toolsMenuAction;
+static bool obsClosing = false;
+static bool finishedLoading = false;
+static bool collectionSwitched = false;
 static int startupRaiseGeneration = 0;
 static const char *BROWSER_SOURCE_NAME = "Virtual Recorder Player Controls";
 static const char *PREVIOUS_BROWSER_SOURCE_NAME =
@@ -46,7 +51,7 @@ static QDockWidget *find_dock_wrapper(QWidget *widget)
 
 static QDockWidget *active_dock_wrapper()
 {
-	return dockWrapper ? dockWrapper : find_dock_wrapper(dock);
+	return dockWrapper ? dockWrapper.data() : find_dock_wrapper(dock);
 }
 
 static bool is_docked_visible_on_right(QDockWidget *wrapper)
@@ -137,72 +142,111 @@ static void schedule_virtual_recorder_startup_raise()
 	}
 }
 
+static obs_source_t *find_player_controls(obs_scene_t *scene)
+{
+	const char *names[] = {
+		BROWSER_SOURCE_NAME,
+		PREVIOUS_BROWSER_SOURCE_NAME,
+		OLDER_PREVIOUS_BROWSER_SOURCE_NAME_2,
+		OLDER_PREVIOUS_BROWSER_SOURCE_NAME,
+		OLDER_BROWSER_SOURCE_NAME_VR,
+		LEGACY_BROWSER_SOURCE_NAME,
+		OLDER_BROWSER_SOURCE_NAME,
+		OLDEST_BROWSER_SOURCE_NAME,
+	};
+	for (const char *name : names) {
+		if (obs_sceneitem_t *item = obs_scene_find_source(scene, name))
+			return obs_sceneitem_get_source(item);
+	}
+	return nullptr;
+}
+
+// The config remembers one scene. In another scene collection, use the current
+// scene if it was set up before.
+static bool select_current_scene_if_set_up()
+{
+	obs_source_t *current = obs_frontend_get_current_scene();
+	obs_scene_t *scene = obs_scene_from_source(current);
+	const bool setUp = scene && find_player_controls(scene);
+	obs_source_release(current);
+	return setUp && sceneMgr->selectReactionScene("");
+}
+
+static void restore_session()
+{
+	if (!sceneMgr || !ytController || !dock || obsClosing)
+		return;
+
+	const bool switched = collectionSwitched;
+	if (switched) {
+		// A recording stopped by the switch still needs its video details.
+		if (dock->isSavingRecording()) {
+			QTimer::singleShot(200, dock, restore_session);
+			return;
+		}
+		collectionSwitched = false;
+		dock->onSceneCollectionSwitched();
+	}
+
+	sceneMgr->restorePendingAudioTracks();
+	if (sceneMgr->isSetupDone())
+		return;
+	if (!sceneMgr->restoreFromConfig() &&
+	    !(switched && select_current_scene_if_set_up()))
+		return;
+
+	blog(LOG_INFO, "[VirtuEdit] Previous session restored");
+	if (!ytController->getBrowserSource()) {
+		if (obs_source_t *restored = sceneMgr->getBrowserSource())
+			ytController->setBrowserSourceFromScene(restored);
+	}
+	if (!ytController->getBrowserSource()) {
+		if (obs_source_t *found =
+			    find_player_controls(sceneMgr->getScene()))
+			ytController->setBrowserSourceFromScene(found);
+	}
+	dock->onSessionRestored();
+}
+
 static void on_frontend_event(enum obs_frontend_event event, void *data)
 {
 	(void)data;
 
+	// Do not pick up scenes again after letting go of them.
+	if (obsClosing && (event == OBS_FRONTEND_EVENT_SCENE_CHANGED ||
+			   event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP ||
+			   event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED))
+		return;
+
 	switch (event) {
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
+		finishedLoading = true;
 		schedule_virtual_recorder_startup_raise();
 		[[fallthrough]];
-	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED: {
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 		show_virtual_recorder_dock();
-		if (sceneMgr)
-			sceneMgr->restorePendingAudioTracks();
-		// Scenes are now loaded — restore our sources from config
-		if (sceneMgr && !sceneMgr->isSetupDone()) {
-			if (sceneMgr->restoreFromConfig()) {
-				blog(LOG_INFO,
-				     "[VirtuEdit] Previous session restored");
-				// Also restore browser source reference
-				if (ytController) {
-					obs_source_t *bSrc =
-						ytController->getBrowserSource();
-					if (!bSrc) {
-						obs_source_t *restored =
-							sceneMgr->getBrowserSource();
-						if (restored) {
-							ytController->setBrowserSourceFromScene(
-								restored);
-							bSrc = ytController->getBrowserSource();
-						}
-					}
-					if (!bSrc) {
-						// Try to find it in the scene
-						obs_scene_t *sc =
-							sceneMgr->getScene();
-						if (sc) {
-							obs_sceneitem_t *item = nullptr;
-							const char *names[] = {
-								BROWSER_SOURCE_NAME,
-								PREVIOUS_BROWSER_SOURCE_NAME,
-								OLDER_PREVIOUS_BROWSER_SOURCE_NAME_2,
-								OLDER_PREVIOUS_BROWSER_SOURCE_NAME,
-								OLDER_BROWSER_SOURCE_NAME_VR,
-								LEGACY_BROWSER_SOURCE_NAME,
-								OLDER_BROWSER_SOURCE_NAME,
-								OLDEST_BROWSER_SOURCE_NAME,
-							};
-							for (const char *name : names) {
-								item = obs_scene_find_source(sc, name);
-								if (item)
-									break;
-							}
-							if (item)
-								ytController->setBrowserSourceFromScene(
-									obs_sceneitem_get_source(
-										item));
-						}
-					}
-				}
-				if (dock)
-					dock->onSessionRestored();
-			}
-		}
+		restore_session();
 		break;
-	}
-	case OBS_FRONTEND_EVENT_SCENE_CHANGED:
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+		// Sent before OBS saves the old collection.
 		if (dock)
+			dock->onSceneCollectionClosing();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
+		// OBS quits if a plugin still holds a source after this.
+		if (!finishedLoading)
+			break;
+		collectionSwitched = true;
+		if (dock)
+			dock->onSceneCollectionClosing();
+		if (ytController)
+			ytController->destroyBrowserSource();
+		if (sceneMgr)
+			sceneMgr->releaseSources();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_CHANGED:
+		// A new collection sends this before restore_session() runs.
+		if (dock && !collectionSwitched)
 			dock->onFrontendSceneChanged();
 		break;
 	case OBS_FRONTEND_EVENT_RECORDING_STOPPED: {
@@ -223,8 +267,14 @@ static void on_frontend_event(enum obs_frontend_event event, void *data)
 	}
 	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
 		// The last event before OBS clears its scenes.
+		obsClosing = true;
+		cancel_virtual_recorder_startup_raise();
 		if (dock)
 			dock->onObsClosing();
+		if (ytController)
+			ytController->shutdown();
+		if (sceneMgr)
+			sceneMgr->releaseSources();
 		break;
 	case OBS_FRONTEND_EVENT_RECORDING_STARTED:
 		if (dock)
@@ -300,17 +350,9 @@ void obs_module_unload(void)
 
 	if (dock) {
 		obs_frontend_remove_dock("virtuedit_dock");
-		if (dockWrapper) {
-			delete dockWrapper;
-			dockWrapper = nullptr;
-		}
-		dock = nullptr;
+		delete dockWrapper;
 	}
-	if (toolsMenuAction) {
-		delete toolsMenuAction;
-		toolsMenuAction = nullptr;
-	}
-	mainWindow = nullptr;
+	delete toolsMenuAction;
 	if (ytController) {
 		delete ytController;
 		ytController = nullptr;

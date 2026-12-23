@@ -78,6 +78,8 @@ public:
 
 	// State
 	bool isSetupDone() const;
+	// OBS cannot clear its scenes while the plugin still holds them.
+	void releaseSources();
 	bool isOnboardingSeen() const { return onboardingSeen; }
 	void setOnboardingSeen(bool seen);
 	bool isInitialDockPlacementShown() const

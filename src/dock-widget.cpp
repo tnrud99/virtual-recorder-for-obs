@@ -2196,10 +2196,32 @@ void VirtuEditDock::onSessionRestored()
 						STYLE_SUCCESS_STATUS);
 				}
 			}
-			if (sceneMgr->isSetupDone())
+			// Keep the results of a recording on screen.
+			if (sceneMgr->isSetupDone() &&
+			    pages->currentWidget() != completePage)
 				showPostSetupPage();
 		},
 		Qt::QueuedConnection);
+}
+
+void VirtuEditDock::onSceneCollectionClosing()
+{
+	if (recordingActive)
+		onStopRecording();
+	webcamRecorder.waitForSceneRelease();
+}
+
+void VirtuEditDock::onSceneCollectionSwitched()
+{
+	loadTimer->stop();
+	yt->clearVideo();
+	forgetLoadedVideo();
+	playerControlsOpened = false;
+	readyWorkflowStep = READY_STEP_VIDEO;
+	if (pages->currentWidget() != completePage) {
+		populateDeviceLists();
+		showPostSetupPage();
+	}
 }
 
 void VirtuEditDock::onFrontendSceneChanged()
@@ -5333,6 +5355,22 @@ void VirtuEditDock::onRecordAnotherTake()
 	pages->setCurrentWidget(readyPage);
 }
 
+void VirtuEditDock::forgetLoadedVideo()
+{
+	urlInput->clear();
+	videoInfoLabel->setText("No YouTube video loaded.");
+	videoInfoLabel->setStyleSheet(STYLE_SUBTLE);
+	loadedVideoUrl.clear();
+	pendingVideoUrl.clear();
+	videoLoading = false;
+	videoLoaded = false;
+	editingVideoUrl = true;
+	loadedVideoId.clear();
+	pendingVideoId.clear();
+	fallbackVideoUrl.clear();
+	fallbackVideoId.clear();
+}
+
 void VirtuEditDock::onNewVideo()
 {
 	if (isCompletionProcessing()) {
@@ -5346,18 +5384,7 @@ void VirtuEditDock::onNewVideo()
 	playerControlsOpened = false;
 	readyWorkflowStep = READY_STEP_VIDEO;
 	setReadyDetailsExpanded(false);
-	urlInput->clear();
-	videoInfoLabel->setText("No YouTube video loaded.");
-	videoInfoLabel->setStyleSheet(STYLE_SUBTLE);
-	loadedVideoUrl.clear();
-	pendingVideoUrl.clear();
-	videoLoading = false;
-	videoLoaded = false;
-	editingVideoUrl = true;
-	loadedVideoId.clear();
-	pendingVideoId.clear();
-	fallbackVideoUrl.clear();
-	fallbackVideoId.clear();
+	forgetLoadedVideo();
 
 	// Clear the previous video so it doesn't linger in the scene
 	yt->clearVideo();

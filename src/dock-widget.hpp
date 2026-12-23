@@ -32,6 +32,9 @@ public:
 
 	// Called when previous session is restored after scenes load
 	void onSessionRestored();
+	void onSceneCollectionClosing();
+	void onSceneCollectionSwitched();
+	bool isSavingRecording() const { return isCompletionProcessing(); }
 	void onFrontendSceneChanged();
 	void onCompositeRecordingStarted();
 	// OBS is closing. Its scenes still exist.
@@ -55,9 +58,10 @@ private:
 	void showStartProblem(const QString &message);
 	void onOpenProjector();
 	void onVolumeChanged(int value);
-	void onStopRecording();
 	void onRecordAnotherTake();
 	void onNewVideo();
+	void onStopRecording();
+	void forgetLoadedVideo();
 	void onOpenOutputFolder();
 	void updateRecordingTimer();
 	void onYouTubeStateChanged();
