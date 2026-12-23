@@ -128,7 +128,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - From Step 5, `Back` returns to Step 4.
   - From Step 4, `Back` returns to Step 3.
   - From Step 3, `Back` returns to Step 2.
-  - From Step 2, `Back` opens Step 1 setup.
+  - From Step 2, `Change Setup` opens Step 1 setup.
   - Confirm Step 1 setup does not show its own `Back` button.
 - Completion actions:
   - `Record Same Video Again` returns to Step 2 with the same YouTube video loaded.

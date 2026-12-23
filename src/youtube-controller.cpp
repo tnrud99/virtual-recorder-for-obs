@@ -177,9 +177,23 @@ static std::string makeSessionToken()
 	return out.str();
 }
 
+// The page is as wide as the canvas, but people use it in a window about 960
+// wide, where YouTube's buttons and titles would be tiny. Zoom enlarges them
+// and, unlike a transform, YouTube still sends the full video quality.
+static std::string playerZoomCss(uint32_t width)
+{
+	if (width <= 960)
+		return "";
+	const std::string zoom = std::to_string(width / 960.0);
+	return "#youtube-player{zoom:" + zoom + ";width:calc(100vw/" + zoom +
+	       ")!important;height:calc(100vh/" + zoom + ")!important}";
+}
+
 static void setBrowserPlayerSize(obs_data_t *settings)
 {
 	auto player = virtuedit_get_16x9_player_size();
+	obs_data_set_string(settings, "css",
+			    playerZoomCss(player.width).c_str());
 	obs_data_set_int(settings, "width", player.width);
 	obs_data_set_int(settings, "height", player.height);
 }
@@ -410,7 +424,9 @@ bool YouTubeController::repairBrowserSourceSettings(
 		!managed || isLocalFile || (localFile && *localFile) ||
 		expectedUrl != (currentUrl ? currentUrl : "") ||
 		width != static_cast<long long>(player.width) ||
-		height != static_cast<long long>(player.height);
+		height != static_cast<long long>(player.height) ||
+		playerZoomCss(player.width) !=
+			obs_data_get_string(settings, "css");
 
 	obs_source_set_name(browserSource, BROWSER_SOURCE_NAME);
 	obs_source_set_monitoring_type(browserSource,

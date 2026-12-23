@@ -562,14 +562,18 @@ static const char *STYLE_PROMPT_BOX =
 	"  border: none;"
 	"}";
 
+// The OBS theme sets a height and a margin on every button. Our styles must
+// override both, or layouts give too little space and the bottom edge is cut.
 static const char *STYLE_PRIMARY_BTN =
 	"QPushButton {"
 	"  background-color: #3E4656;"
 	"  color: #F3F5F8;"
 	"  border: 1px solid #5B6476;"
 	"  border-radius: 4px;"
+	"  height: 32px;"
 	"  min-height: 32px;"
-	"  max-height: 32px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 12px;"
 	"  font-weight: 600;"
 	"}"
@@ -587,8 +591,10 @@ static const char *STYLE_PRIMARY_BTN_ACTIVE =
 	"  color: #F3F5F8;"
 	"  border: 1px solid #B65A5A;"
 	"  border-radius: 4px;"
+	"  height: 32px;"
 	"  min-height: 32px;"
-	"  max-height: 32px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 12px;"
 	"  font-weight: 700;"
 	"}"
@@ -606,8 +612,10 @@ static const char *STYLE_DANGER_BTN =
 	"  color: #FFE7E4;"
 	"  border: 1px solid #D47575;"
 	"  border-radius: 5px;"
+	"  height: 42px;"
 	"  min-height: 42px;"
-	"  max-height: 42px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 14px;"
 	"  font-weight: 700;"
 	"  font-size: 13px;"
@@ -626,8 +634,10 @@ static const char *STYLE_FLAT_BTN =
 	"  color: #E7EAF0;"
 	"  border: 1px solid #454C5A;"
 	"  border-radius: 4px;"
+	"  height: 30px;"
 	"  min-height: 30px;"
-	"  max-height: 30px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 10px;"
 	"}"
 	"QPushButton:hover { background-color: #3D4350; border-color: #596171; }"
@@ -644,8 +654,10 @@ static const char *STYLE_SMALL_BTN =
 	"  color: #E7EAF0;"
 	"  border: 1px solid #454C5A;"
 	"  border-radius: 4px;"
+	"  height: 28px;"
 	"  min-height: 28px;"
-	"  max-height: 28px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 9px;"
 	"  font-size: 12px;"
 	"}"
@@ -662,8 +674,10 @@ static const char *STYLE_SMALL_BTN_ACTIVE =
 	"  color: #F3F5F8;"
 	"  border: 1px solid #B65A5A;"
 	"  border-radius: 4px;"
+	"  height: 28px;"
 	"  min-height: 28px;"
-	"  max-height: 28px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 9px;"
 	"  font-size: 12px;"
 	"}"
@@ -680,8 +694,10 @@ static const char *STYLE_BACK_BTN =
 	"  color: #AEB4C0;"
 	"  border: 1px solid #3F4653;"
 	"  border-radius: 4px;"
+	"  height: 26px;"
 	"  min-height: 26px;"
-	"  max-height: 26px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 8px;"
 	"  font-size: 11px;"
 	"}"
@@ -693,8 +709,10 @@ static const char *STYLE_DISCLOSURE_BTN =
 	"  background-color: transparent;"
 	"  color: #8B929F;"
 	"  border: none;"
+	"  height: 20px;"
 	"  min-height: 20px;"
-	"  max-height: 20px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 2px;"
 	"  font-size: 11px;"
 	"}"
@@ -707,8 +725,10 @@ static const char *STYLE_SKIP_BTN =
 	"  color: #C4CAD4;"
 	"  border: 1px solid #4A5160;"
 	"  border-radius: 4px;"
+	"  height: 24px;"
 	"  min-height: 24px;"
-	"  max-height: 24px;"
+	"  max-height: 60px;"
+	"  margin: 0;"
 	"  padding: 0 8px;"
 	"  font-size: 11px;"
 	"}"
@@ -2709,7 +2729,6 @@ void VirtuEditDock::setupReadyPage()
 	navRow->setSpacing(8);
 	backStepBtn = new QPushButton("Back");
 	backStepBtn->setStyleSheet(STYLE_BACK_BTN);
-	backStepBtn->setFixedWidth(54);
 	connect(backStepBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onBackStep);
 	navRow->addWidget(backStepBtn);
@@ -3346,6 +3365,9 @@ void VirtuEditDock::updateReadiness()
 				     !videoLoading &&
 				     !recordingBusy && !waitingForComposite;
 		showBackStep = canBack;
+		const bool toSetup = readyWorkflowStep == READY_STEP_VIDEO;
+		backStepBtn->setText(toSetup ? "Change Setup" : "Back");
+		backStepBtn->setFixedWidth(toSetup ? 100 : 54);
 		backStepBtn->setVisible(showBackStep);
 		backStepBtn->setEnabled(canBack);
 	}
