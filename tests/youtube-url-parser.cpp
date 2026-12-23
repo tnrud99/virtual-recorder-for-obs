@@ -20,8 +20,7 @@ int main()
 		 "dQw4w9WgXcQ"},
 		{"https://youtu.be/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"},
 		{"youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
-		{"https://www.youtube.com/shorts/dQw4w9WgXcQ",
-		 "dQw4w9WgXcQ"},
+		{"https://www.youtube.com/shorts/dQw4w9WgXcQ", ""},
 		{"https://www.youtube.com/embed/dQw4w9WgXcQ?start=10",
 		 "dQw4w9WgXcQ"},
 		{"https://www.youtube.com/live/dQw4w9WgXcQ", "dQw4w9WgXcQ"},
@@ -45,6 +44,20 @@ int main()
 				  << "\n";
 			failures++;
 		}
+	}
+
+	for (const char *link : {"https://www.youtube.com/shorts/dQw4w9WgXcQ",
+				 "youtube.com/shorts/dQw4w9WgXcQ?si=abc",
+				 "https://m.youtube.com/shorts/dQw4w9WgXcQ"}) {
+		if (!virtuedit_is_youtube_shorts_link(link)) {
+			std::cerr << "FAIL: not seen as Shorts: " << link << "\n";
+			failures++;
+		}
+	}
+	if (virtuedit_is_youtube_shorts_link(
+		    "https://www.youtube.com/watch?v=dQw4w9WgXcQ")) {
+		std::cerr << "FAIL: watch link seen as Shorts\n";
+		failures++;
 	}
 
 	if (failures > 0)

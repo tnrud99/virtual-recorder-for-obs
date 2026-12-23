@@ -27,6 +27,15 @@ inline bool virtuedit_is_youtube_video_id(const std::string &value)
 	return std::regex_match(value, re);
 }
 
+// Shorts are vertical, which the 16:9 viewer cannot show, so their links are refused.
+inline bool virtuedit_is_youtube_shorts_link(const std::string &input)
+{
+	static const std::regex re(
+		R"((?:^|://|\.)youtube\.com/shorts(?=$|[/?#\s]))",
+		std::regex_constants::icase | std::regex_constants::ECMAScript);
+	return std::regex_search(virtuedit_trim_youtube_input(input), re);
+}
+
 inline std::string
 virtuedit_extract_youtube_video_id(const std::string &input)
 {
@@ -40,7 +49,7 @@ virtuedit_extract_youtube_video_id(const std::string &input)
 		R"((?:^|://|\.)(?:youtube\.com|youtube-nocookie\.com)/[^\s#]*[?&]v=([A-Za-z0-9_-]{11})(?=$|[&#\s]))",
 		flags);
 	static const std::regex pathRe(
-		R"((?:^|://|\.)(?:youtube\.com|youtube-nocookie\.com)/(?:shorts|embed|live|v)/([A-Za-z0-9_-]{11})(?=$|[/?#&\s]))",
+		R"((?:^|://|\.)(?:youtube\.com|youtube-nocookie\.com)/(?:embed|live|v)/([A-Za-z0-9_-]{11})(?=$|[/?#&\s]))",
 		flags);
 	static const std::regex shortRe(
 		R"((?:^|://|\.)youtu\.be/([A-Za-z0-9_-]{11})(?=$|[/?#&\s]))",
