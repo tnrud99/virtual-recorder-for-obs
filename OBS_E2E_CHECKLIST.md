@@ -83,7 +83,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - `Step 4 - Reaction Video`
   - `Step 5 - Record`
 - Step 1:
-  - Confirm the intro explains that selected audio is saved in the Reaction Video and Combined Video follows normal OBS recording settings.
+  - Confirm the intro asks for the voice audio and says to leave out desktop audio.
   - Confirm the field labels read `Current scene` and `Audio to save`.
   - Confirm `Audio to save` uses the full panel width and does not show a horizontal scrollbar in a narrow dock.
   - Confirm global OBS audio sources appear as `Global - <source name>` while other audio sources keep their OBS source names.
@@ -91,7 +91,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - Confirm Virtual Recorder YouTube Controls sources do not appear in `Audio to save`, including numbered duplicates from other OBS scenes.
   - Confirm no audio source is auto-selected on first setup; the user must choose what should be saved.
   - With an existing saved audio selection, confirm the saved selection is preserved.
-  - Confirm the setup copy explains that this selection becomes the Reaction Video audio and should contain the user's voice or reaction.
+  - With no audio selected, confirm one message asks for an audio source.
   - Confirm `Refresh list` is a subtle helper near the scene/audio list, not a competing primary action.
   - Select one or more audio source(s) to save in the Reaction Video.
   - Confirm `Add YouTube Controls` creates exactly one visible YouTube Controls box in the selected scene.
@@ -100,7 +100,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - Paste a valid YouTube URL and click `Load`.
   - While loading, confirm the URL field is read-only, `Load` changes to `Loading...`, the status says the video is loading in YouTube Controls, and duplicate load clicks are blocked.
   - Confirm the YouTube Controls window opens automatically while loading.
-  - Confirm successful load stays on `Step 2 - YouTube Video`.
+  - Confirm successful load stays on `Step 2 - YouTube Video` and points to the YouTube Controls window.
   - Confirm the loaded URL remains visible in the link field.
   - Confirm the primary next action is `Next` and `Change Video` opens the URL field.
   - Confirm `Skip to Recording` appears as a smaller outline secondary button under `Next` only after the loaded video and current setup are valid, and jumps to `Step 5 - Record`.
@@ -110,19 +110,17 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - Restart OBS with a loaded YouTube Controls source and confirm the dock opens at Step 2 with the loaded video link instead of showing an empty URL field.
   - Confirm the next action reads `Next`.
 - Step 4:
-  - Confirm the page shows the current OBS recording setting and the resulting Reaction Video setting.
+  - Confirm the page shows the current OBS recording setting, and the fields show what the Reaction Video uses.
   - Confirm the page allows direct Reaction Video adjustment: video bitrate for CBR, or CRF for quality-based output.
   - In OBS Advanced Output, change the recording quality and confirm this page follows it. With an encoder other than x264 it reads `Closest match`.
   - In OBS Settings > Advanced, set Color Space to Rec. 2100 (PQ) and confirm Start explains that HDR can't be recorded. With Rec. 709 and P010 or I444, confirm the Reaction Video records with the right colors.
   - Change only `Audio bitrate`, then change the OBS video quality, and confirm the Reaction Video quality still follows OBS.
   - Confirm `Audio bitrate` can be adjusted directly.
-  - Confirm changing a value updates the resulting Reaction Video setting and persists after restarting OBS.
+  - Confirm a changed value persists after restarting OBS.
   - Confirm `Reset to OBS Values` returns Reaction Video format, quality, and audio bitrate to the current OBS values.
   - Confirm the next action reads `Next`.
 - Step 5:
-  - Confirm the record setup panel is titled `Before Recording`.
-  - Confirm `Open YouTube Controls`, `YouTube Volume`, audio warning, and `Start Recording` are visible in that order.
-  - Confirm `Recording details` explains that Combined Video uses the current OBS recording settings.
+  - Confirm `Open YouTube Controls`, `YouTube Volume`, the headphones note, and `Start Recording` are visible in that order.
   - Open YouTube Controls and confirm the button changes to `Reopen YouTube Controls`.
   - Confirm `Start Recording` is disabled until the video is loaded, YouTube Controls is valid, YouTube Controls has been opened, disk space is sufficient, and OBS is not already recording.
   - Start a manual OBS recording and confirm the dock says to stop OBS recording, then start from Virtual Recorder.
@@ -140,7 +138,8 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 
 ## YouTube URL And Load Failures
 
-- Paste watch, youtu.be, Shorts, Live, embed, and mobile YouTube links and confirm valid videos load.
+- Paste watch, youtu.be, Live, embed, and mobile YouTube links and confirm valid videos load.
+- Paste a Shorts link and confirm the dock says Shorts are not supported.
 - Paste an invalid YouTube link and confirm the dock asks for a supported YouTube link.
 - After loading a valid video, edit the URL and confirm the current video can be kept.
 - Try loading a second video that fails and confirm the previous loaded video is restored.
@@ -207,7 +206,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 
 - The Reaction Video contains the intended selected OBS audio source(s).
 - The Reaction Video should not contain YouTube audio.
-- Confirm speaker bleed guidance appears before and during recording.
+- Confirm the headphones note appears before recording.
 - Confirm risky audio selections show a warning but do not block recording.
 - Confirm Desktop Audio is not described as universally forbidden.
 - Confirm Combined Video contains the intended OBS mixed scene audio.
@@ -236,7 +235,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - `Saved, but incomplete` when the recording stopped early (for example, the disk filled up); the MKV is kept
   - `Failed` when no usable reaction file exists
 - Confirm Sync File shows:
-  - `Saved (N)` when sync timing exists
+  - `Saved` when sync timing exists
   - `Saved, no sync` when no play/pause/seek timing exists, while JSON is still saved
   - Confirm the `Saved, no sync` tooltip explains that the Sync File was saved but no play/pause/seek timing was recorded.
   - `Failed` / `Not saved` if JSON cannot be written
@@ -253,6 +252,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 - Switch Custom Output (FFmpeg) to URL-only output and confirm Start is blocked
   with a clear message because no local Combined Video can be created.
 - Confirm `Failed` and `Not saved` statuses use an attention/error style, not the softer MKV warning style.
+- Confirm the note under the files says which one goes to YouTube and which to React Central.
 - Confirm `Failed` / `Not saved` tooltips explain what was not saved and what the user should check next, including recording folder, OBS recording settings, disk space, file permissions, or security software where relevant.
 - Confirm long failure tooltips are line-broken into short troubleshooting items, not one dense sentence.
 - Confirm `Finalizing...` tooltips explain which file is still being written or confirmed.

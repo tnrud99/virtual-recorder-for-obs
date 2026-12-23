@@ -937,17 +937,6 @@ static void setComboCurrentData(QComboBox *combo, const QString &value)
 	}
 }
 
-static QString syncTimingCountText(int count)
-{
-	return QStringLiteral("Sync timing: ") + QString::number(count);
-}
-
-static QString syncFileSavedStatusText(int count)
-{
-	return QStringLiteral("Saved (") + QString::number(count) +
-	       QStringLiteral(")");
-}
-
 static QString completeStatusSavedText()
 {
 	return QStringLiteral("Saved");
@@ -1020,7 +1009,7 @@ static QString fileSizeText(int64_t bytes)
 static QString sendLogText()
 {
 	return QStringLiteral(
-		"If this happens again, email help@virtuedit.com with your OBS log (Help > Log Files).");
+		"If it happens again, email help@virtuedit.com with your OBS log (Help > Log Files).");
 }
 
 // Names a cause only when it is known.
@@ -1037,7 +1026,7 @@ static QString reactionProblemText(const WebcamRecorder::FinalizeResult &result)
 		       sendLogText();
 	case Problem::PartMissing:
 		return QStringLiteral(
-			       "A part of the Reaction Video may be missing. Check it before you use it. The MKV original is kept in the same folder. ") +
+			       "Part of the Reaction Video may be missing. The MKV original is in the same folder. ") +
 		       sendLogText();
 	case Problem::NoRoomToConvert:
 		if (result.neededBytes > 0)
@@ -1051,7 +1040,7 @@ static QString reactionProblemText(const WebcamRecorder::FinalizeResult &result)
 			"The disk filled up while converting the video. It was saved as MKV and can be used.");
 	case Problem::ConversionFailed:
 		return QStringLiteral(
-			       "The video could not be converted. It was saved as MKV and can be used. ") +
+			       "Couldn't convert the video. The MKV file works as it is. ") +
 		       sendLogText();
 	case Problem::None:
 		break;
@@ -1122,19 +1111,13 @@ static QString playerControlsButtonTooltip(bool opened)
 static QString recordingControlsHintText()
 {
 	return QStringLiteral(
-		"Use YouTube Controls during recording. Play, pause, and seek there to save sync timing.");
+		"The video doesn't start by itself. Press play in the YouTube Controls window. Every play, pause, and skip there is saved for sync.");
 }
 
 static QString speakerAudioBleedNoteText()
 {
 	return QStringLiteral(
-		"If YouTube plays through speakers, it can get picked up by your microphone. Headphones can help.");
-}
-
-static QString youtubeLinkWorkflowText()
-{
-	return QStringLiteral(
-		"Paste a YouTube link here. Then use YouTube Controls to play, pause, and seek.");
+		"Wear headphones. If your mic picks up the video's sound, your Reaction Video can get a copyright claim.");
 }
 
 static QString findLinkTooltipText()
@@ -1357,8 +1340,7 @@ static bool selectedAudioSourceIdsMayIncludeSystemAudio(
 static QString reactionAudioWarning()
 {
 	return QStringLiteral(
-		"Audio warning: this selection may include YouTube or system audio. "
-		"Use it only if your OBS routing keeps YouTube out of the Reaction Video.");
+		"This may include YouTube sound. The Reaction Video should have only your voice.");
 }
 
 static QString playerControlsBlockingMessage(
@@ -1629,7 +1611,6 @@ static QPushButton *makeGuideButton()
 	button->setIcon(makeBookIcon());
 	button->setIconSize(QSize(14, 14));
 	button->setStyleSheet(STYLE_SKIP_BTN);
-	button->setToolTip("Open the guide in your browser.");
 	QObject::connect(button, &QPushButton::clicked, button, []() {
 		FfmpegExtract::openInBrowser(GUIDE_URL);
 	});
@@ -1660,7 +1641,7 @@ void VirtuEditDock::setupSetupPage()
 	layout->addSpacing(6);
 
 	QLabel *setupIntro = new QLabel(
-		"Choose the voice audio for the Reaction Video. Avoid sources that include YouTube or desktop audio.");
+		"Choose your voice audio. Leave out desktop audio, or YouTube gets into your reaction.");
 	setupIntro->setStyleSheet(STYLE_BODY_LABEL);
 	setupIntro->setWordWrap(true);
 	setupIntro->setMaximumWidth(460);
@@ -1723,8 +1704,6 @@ void VirtuEditDock::setupSetupPage()
 	rescanSourcesBtn->setStyleSheet(STYLE_DISCLOSURE_BTN);
 	rescanSourcesBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
 	rescanSourcesBtn->setAutoRaise(true);
-	rescanSourcesBtn->setToolTip(
-		"Refresh after changing OBS scenes or audio sources.");
 	connect(rescanSourcesBtn, &QToolButton::clicked, this,
 		&VirtuEditDock::populateDeviceLists);
 	setupHintLayout->addWidget(rescanSourcesBtn, 0, Qt::AlignTop);
@@ -1853,14 +1832,13 @@ void VirtuEditDock::updateSetupAudioWarning()
 	}
 	if (!hasSceneChoice && !hasAudioChoice)
 		message = QStringLiteral(
-			"No OBS scene or audio selected. Create an OBS "
-			"scene and add your audio sources in OBS, then refresh.");
+			"Create a scene and add your audio in OBS, then refresh.");
 	else if (!hasSceneChoice)
 		message = QStringLiteral(
-			"No OBS scene detected. Select or create an OBS scene, then refresh.");
+			"Select or create an OBS scene, then refresh.");
 	else if (!hasAudioChoice)
 		message = QStringLiteral(
-			"Choose the OBS audio source that contains your voice or reaction. This audio is saved into the Reaction Video.");
+			"Choose an audio source.");
 
 	bool ok = hasSceneChoice && hasAudioChoice;
 	if (ok && selectedAudioSourcesMayIncludeSystemAudio(audioSourceList)) {
@@ -1889,10 +1867,10 @@ void VirtuEditDock::updateSetupAudioWarning()
 			hint = QStringLiteral("Fix YouTube Controls in this OBS scene.");
 	} else if (ok) {
 		hint = QStringLiteral(
-			"Add YouTube Controls to this scene. The selected audio becomes the Reaction Video audio.");
+			"Adds a YouTube box to this scene. Your other sources stay as they are.");
 	} else {
-		hint = QStringLiteral(
-			"Choose the OBS audio source that contains your voice or reaction.");
+		// setupStatusLabel says what is missing.
+		hint = QString();
 	}
 
 	setSourcePickerState(sourcePickerWidget, !ok, ok);
@@ -2346,12 +2324,6 @@ void VirtuEditDock::setupReadyPage()
 	videoTitleRow->addWidget(openYouTubeBtn);
 	videoPanelLayout->addLayout(videoTitleRow);
 
-	savedDeviceNoteLabel = new QLabel(
-		youtubeLinkWorkflowText());
-	savedDeviceNoteLabel->setStyleSheet(STYLE_SUBTLE);
-	savedDeviceNoteLabel->setWordWrap(true);
-	videoPanelLayout->addWidget(savedDeviceNoteLabel);
-
 	loadedVideoChoiceWidget = new QWidget();
 	loadedVideoChoiceWidget->setObjectName(QStringLiteral("DevicePrompt"));
 	loadedVideoChoiceWidget->setStyleSheet(STYLE_PROMPT_BOX);
@@ -2370,7 +2342,6 @@ void VirtuEditDock::setupReadyPage()
 	changeVideoBtn = new QPushButton("Change Video");
 	changeVideoBtn->setStyleSheet(STYLE_SMALL_BTN);
 	changeVideoBtn->setMinimumWidth(112);
-	changeVideoBtn->setToolTip("Open the link field to load a different YouTube video.");
 	connect(changeVideoBtn, &QPushButton::clicked, this, [this]() {
 		if (editingVideoUrl)
 			onCancelVideoChange();
@@ -2432,6 +2403,12 @@ void VirtuEditDock::setupReadyPage()
 	videoSummaryLayout->addWidget(videoInfoLabel, 1);
 
 	videoPanelLayout->addWidget(videoSummaryWidget);
+
+	videoControlsHintLabel = new QLabel(
+		"");
+	videoControlsHintLabel->setStyleSheet(STYLE_SUBTLE);
+	videoControlsHintLabel->setWordWrap(true);
+	videoPanelLayout->addWidget(videoControlsHintLabel);
 
 	captureSettingsWidget = new QWidget();
 	QVBoxLayout *capturePanelLayout = new QVBoxLayout(captureSettingsWidget);
@@ -2551,11 +2528,6 @@ void VirtuEditDock::setupReadyPage()
 	postLoadLayout->addWidget(readyVolumeWidget);
 	postLoadLayout->addSpacing(14);
 
-	audioBleedWarningLabel = new QLabel(
-		"Audio check: keep YouTube audio out of the Reaction Video.");
-	audioBleedWarningLabel->setStyleSheet(STYLE_ERROR_TITLE);
-	audioBleedWarningLabel->setWordWrap(true);
-	postLoadLayout->addWidget(audioBleedWarningLabel);
 	audioBleedNoteLabel = new QLabel(
 		speakerAudioBleedNoteText());
 	audioBleedNoteLabel->setStyleSheet(STYLE_SUBTLE);
@@ -2580,7 +2552,7 @@ void VirtuEditDock::setupReadyPage()
 	scenePanelLayout->addWidget(sceneLayoutLabel);
 
 	sceneLayoutNoteLabel = new QLabel(
-		"Drag or resize it there if needed (35% to 70% of the width). This position is saved with the Sync File.");
+		"Drag or resize it there. Viewers will see the video in the same spot.");
 	sceneLayoutNoteLabel->setStyleSheet(STYLE_STEP_NOTE);
 	sceneLayoutNoteLabel->setWordWrap(true);
 	scenePanelLayout->addWidget(sceneLayoutNoteLabel);
@@ -2595,10 +2567,11 @@ void VirtuEditDock::setupReadyPage()
 	reactionSettingsImportedLabel->setWordWrap(true);
 	reactionSettingsLayout->addWidget(reactionSettingsImportedLabel);
 
-	reactionSettingsResultLabel = new QLabel("");
-	reactionSettingsResultLabel->setStyleSheet(STYLE_FIELD_LABEL);
-	reactionSettingsResultLabel->setWordWrap(true);
-	reactionSettingsLayout->addWidget(reactionSettingsResultLabel);
+	QLabel *reactionSettingsNote = new QLabel(
+		"These start from your OBS settings. You can leave them as they are.");
+	reactionSettingsNote->setStyleSheet(STYLE_SUBTLE);
+	reactionSettingsNote->setWordWrap(true);
+	reactionSettingsLayout->addWidget(reactionSettingsNote);
 
 	QGridLayout *reactionEditorGrid = new QGridLayout();
 	reactionEditorGrid->setContentsMargins(0, 2, 0, 0);
@@ -2640,12 +2613,6 @@ void VirtuEditDock::setupReadyPage()
 	reactionEditorGrid->setColumnStretch(1, 1);
 	reactionSettingsLayout->addLayout(reactionEditorGrid);
 
-	QLabel *reactionSettingsNote = new QLabel(
-		"Combined Video follows OBS.");
-	reactionSettingsNote->setStyleSheet(STYLE_STEP_NOTE);
-	reactionSettingsNote->setWordWrap(true);
-	reactionSettingsLayout->addWidget(reactionSettingsNote);
-
 	reactionResetObsBtn = new QPushButton("Reset to OBS Values");
 	reactionResetObsBtn->setStyleSheet(STYLE_SMALL_BTN);
 	reactionResetObsBtn->setSizePolicy(QSizePolicy::Expanding,
@@ -2668,11 +2635,6 @@ void VirtuEditDock::setupReadyPage()
 	QVBoxLayout *readyPanelLayout = nullptr;
 	readyStatusWidget = makeSectionPanel(&readyPanelLayout);
 	readyPanelLayout->setSpacing(0);
-	QLabel *readySectionTitle = new QLabel("Before Recording");
-	readySectionTitle->setStyleSheet(STYLE_CARD_TITLE);
-	readyPanelLayout->addWidget(readySectionTitle);
-	readyPanelLayout->addSpacing(6);
-
 	QHBoxLayout *readyHeaderRow = new QHBoxLayout();
 	readyHeaderRow->setContentsMargins(0, 0, 0, 0);
 	readyHeaderRow->setSpacing(8);
@@ -2739,16 +2701,6 @@ void VirtuEditDock::setupReadyPage()
 	readyDetailsLayout->addWidget(obsReadyLabel);
 	readyPanelLayout->addWidget(readyDetailsWidget);
 
-	recordFlowLabel = new QLabel(
-		"Outputs: Reaction Video, Sync File, and Combined Video.");
-	recordFlowLabel->setStyleSheet(STYLE_SUBTLE);
-	recordFlowLabel->setWordWrap(true);
-	recordFlowLabel->setToolTip(
-		"Reaction Video: selected OBS scene without YouTube Controls, using the selected audio.\n"
-		"Sync File: play/pause/seek timing, video box layout, and volume.\n"
-		"Combined Video: normal OBS recording with YouTube Controls, using your current OBS recording settings.");
-	readyPanelLayout->addWidget(recordFlowLabel);
-
 	layout->addWidget(readyStatusWidget);
 
 	readyNavWidget = new QWidget();
@@ -2758,7 +2710,6 @@ void VirtuEditDock::setupReadyPage()
 	backStepBtn = new QPushButton("Back");
 	backStepBtn->setStyleSheet(STYLE_BACK_BTN);
 	backStepBtn->setFixedWidth(54);
-	backStepBtn->setToolTip("Go back one setup step.");
 	connect(backStepBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onBackStep);
 	navRow->addWidget(backStepBtn);
@@ -2778,8 +2729,6 @@ void VirtuEditDock::setupReadyPage()
 	skipToRecordBtn->setStyleSheet(STYLE_SKIP_BTN);
 	skipToRecordBtn->setCursor(Qt::PointingHandCursor);
 	skipToRecordBtn->setMinimumWidth(118);
-	skipToRecordBtn->setToolTip(
-		"Jump to Step 5 - Record. Skips Position & Size and Reaction Video settings.");
 	connect(skipToRecordBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onSkipToRecord);
 	skipLayout->addWidget(skipToRecordBtn, 0, Qt::AlignRight);
@@ -2827,10 +2776,8 @@ void VirtuEditDock::setupRecordingPage()
 
 	// Reopen / raise the player window (essential surface during recording)
 	QPushButton *openPlayerRecBtn =
-		new QPushButton(PLAYER_BUTTON_LABEL);
+		new QPushButton(playerControlsButtonText(true));
 	openPlayerRecBtn->setStyleSheet(STYLE_SMALL_BTN);
-	openPlayerRecBtn->setToolTip(
-		"Open or raise the YouTube Controls window used for sync timing.");
 	connect(openPlayerRecBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onOpenProjector);
 	layout->addWidget(openPlayerRecBtn);
@@ -2839,18 +2786,6 @@ void VirtuEditDock::setupRecordingPage()
 	controlHint->setStyleSheet(STYLE_SUBTLE);
 	controlHint->setWordWrap(true);
 	layout->addWidget(controlHint);
-
-	QLabel *audioWarning = new QLabel(
-		"Audio check: keep YouTube audio out of the Reaction Video.");
-	audioWarning->setStyleSheet(STYLE_ERROR_TITLE);
-	audioWarning->setWordWrap(true);
-	layout->addWidget(audioWarning);
-
-	QLabel *audioWarningNote = new QLabel(
-		speakerAudioBleedNoteText());
-	audioWarningNote->setStyleSheet(STYLE_SUBTLE);
-	audioWarningNote->setWordWrap(true);
-	layout->addWidget(audioWarningNote);
 
 	layout->addSpacing(10);
 
@@ -2887,12 +2822,6 @@ void VirtuEditDock::setupRecordingPage()
 	layout->addWidget(makeSeparator());
 	layout->addSpacing(4);
 
-	syncCountLabel = new QLabel(syncTimingCountText(0));
-	syncCountLabel->setStyleSheet(STYLE_BODY_LABEL);
-	layout->addWidget(syncCountLabel);
-
-	layout->addSpacing(10);
-
 	stopRecBtn = new QPushButton("Stop Recording");
 	stopRecBtn->setStyleSheet(STYLE_DANGER_BTN);
 	connect(stopRecBtn, &QPushButton::clicked, this,
@@ -2925,7 +2854,6 @@ void VirtuEditDock::setupCompletePage()
 
 	openFolderBtn = new QPushButton("Open Folder");
 	openFolderBtn->setStyleSheet(STYLE_PRIMARY_BTN);
-	openFolderBtn->setToolTip("Open the recording folder.");
 	openFolderBtn->setEnabled(false);
 	connect(openFolderBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onOpenOutputFolder);
@@ -2988,6 +2916,12 @@ void VirtuEditDock::setupCompletePage()
 	reactProblemLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	reactProblemLabel->hide();
 	layout->addWidget(reactProblemLabel);
+
+	QLabel *uploadNote = new QLabel(
+		"Upload the Reaction Video to YouTube and the Sync File to React Central. The Combined Video is a backup.");
+	uploadNote->setStyleSheet(STYLE_SUBTLE);
+	uploadNote->setWordWrap(true);
+	layout->addWidget(uploadNote);
 
 	layout->addWidget(makeSeparator());
 	layout->addSpacing(6);
@@ -3168,9 +3102,6 @@ void VirtuEditDock::setReadyDetailsExpanded(bool expanded)
 		readyDetailsBtn->setArrowType(expanded ? Qt::DownArrow :
 							 Qt::RightArrow);
 		readyDetailsBtn->setText("Recording details");
-		readyDetailsBtn->setToolTip(
-			expanded ? "Hide recording details." :
-				   "Show recording details.");
 	}
 }
 
@@ -3417,14 +3348,6 @@ void VirtuEditDock::updateReadiness()
 		showBackStep = canBack;
 		backStepBtn->setVisible(showBackStep);
 		backStepBtn->setEnabled(canBack);
-		if (readyWorkflowStep == READY_STEP_RECORD)
-			backStepBtn->setToolTip("Go back to Reaction Video.");
-		else if (readyWorkflowStep == READY_STEP_REACTION)
-			backStepBtn->setToolTip("Go back to Position & Size.");
-		else if (readyWorkflowStep == READY_STEP_LAYOUT)
-			backStepBtn->setToolTip("Go back to YouTube Video.");
-		else
-			backStepBtn->setToolTip("Go back to OBS Scene Setup.");
 	}
 	if (nextStepBtn) {
 		showNextStep = devicesReady && !controlsNeedRepair &&
@@ -3437,18 +3360,17 @@ void VirtuEditDock::updateReadiness()
 		if (readyWorkflowStep == READY_STEP_VIDEO) {
 			enabled = canContinueWithLoadedVideo;
 			if (canContinueWithLoadedVideo) {
-				nextTip = QStringLiteral(
-					"Continue to Position & Size.");
+				nextTip = QString();
 			} else if (!enabled) {
 				nextTip = QStringLiteral(
 					"Load the YouTube link before continuing.");
 			}
 		} else if (readyWorkflowStep == READY_STEP_LAYOUT) {
 			enabled = readyStep;
-			nextTip = QStringLiteral("Continue to the next step.");
+			nextTip = QString();
 		} else if (readyWorkflowStep == READY_STEP_REACTION) {
 			enabled = readyStep;
-			nextTip = QStringLiteral("Continue to the next step.");
+			nextTip = QString();
 		}
 		QString nextText = QStringLiteral("Next");
 		if (readyWorkflowStep == READY_STEP_VIDEO &&
@@ -3475,8 +3397,6 @@ void VirtuEditDock::updateReadiness()
 			!editingVideoUrl;
 		showSkipToRecord = canSkipToRecord;
 		skipToRecordBtn->setEnabled(canSkipToRecord);
-		skipToRecordBtn->setToolTip(
-			"Jump to Step 5 - Record. Skips Position & Size and Reaction Video settings.");
 	}
 	if (skipToRecordWidget)
 		skipToRecordWidget->setVisible(showSkipToRecord);
@@ -3568,8 +3488,6 @@ void VirtuEditDock::updateReadiness()
 			urlInput->setText(loadedLink);
 		}
 	}
-	if (savedDeviceNoteLabel)
-		savedDeviceNoteLabel->setVisible(showVideoStep && devicesReady);
 	if (devicePromptWidget)
 		devicePromptWidget->setVisible((needsSources || controlsNeedRepair) &&
 					       !recordingBusy);
@@ -3605,6 +3523,13 @@ void VirtuEditDock::updateReadiness()
 	if (urlEditorWidget)
 		urlEditorWidget->setVisible((showVideoStep || videoLoading) &&
 					    !controlsNeedRepair);
+	if (videoControlsHintLabel) {
+		videoControlsHintLabel->setText(
+			videoReady ?
+				"Use the YouTube Controls window to play, pause, and skip. Every move is saved in the Sync File, so viewers see the video exactly as you did." :
+				"Paste the link of the video you're reacting to.");
+		videoControlsHintLabel->setVisible(showVideoStep && !videoLoading);
+	}
 	if (videoSummaryWidget) {
 		bool hasStatusMessage =
 			videoInfoLabel &&
@@ -3653,8 +3578,6 @@ void VirtuEditDock::updateReadiness()
 		openPlayerReadyBtn->setVisible(showRecordStep);
 	if (readyVolumeWidget)
 		readyVolumeWidget->setVisible(showRecordStep);
-	if (audioBleedWarningLabel)
-		audioBleedWarningLabel->setVisible(showRecordStep);
 	if (audioBleedNoteLabel)
 		audioBleedNoteLabel->setVisible(showRecordStep);
 	if (sceneLayoutWidget)
@@ -3668,7 +3591,7 @@ void VirtuEditDock::updateReadiness()
 	}
 	if (sceneLayoutNoteLabel) {
 		sceneLayoutNoteLabel->setText(
-			QStringLiteral("Drag or resize it there if needed (35% to 70% of the width). This position is saved with the Sync File."));
+			QStringLiteral("Drag or resize it there. Viewers will see the video in the same spot."));
 		sceneLayoutNoteLabel->setStyleSheet(STYLE_STEP_NOTE);
 	}
 	if (readyStatusWidget)
@@ -3724,7 +3647,7 @@ void VirtuEditDock::updateReadiness()
 			summary = QStringLiteral("Ready to record. 16:9 works best.");
 			style = STYLE_WARNING;
 		} else {
-			summary = QStringLiteral("Ready to record. Press Start Recording.");
+			summary = QStringLiteral("Ready to record.");
 			style = STYLE_SUCCESS;
 		}
 		readySummaryLabel->setText(summary);
@@ -3736,9 +3659,6 @@ void VirtuEditDock::updateReadiness()
 	if (readyDetailsWidget)
 		readyDetailsWidget->setVisible(readyStep && !controlsNeedRepair &&
 					       readyDetailsExpanded);
-	if (recordFlowLabel)
-		recordFlowLabel->setVisible(readyStep && !controlsNeedRepair &&
-					    readyDetailsExpanded);
 
 	if (startRecBtn) {
 		QString text = QStringLiteral("Start Recording");
@@ -3898,14 +3818,6 @@ void VirtuEditDock::updateReactionSettingsUI()
 			reactionFormatDisplayName(obsFormat) + prefix +
 			reactionEncoderSummaryText(imported));
 	}
-	if (reactionSettingsResultLabel) {
-		reactionSettingsResultLabel->setText(
-			QStringLiteral("Reaction output: ") +
-			reactionFormatDisplayName(reactionFormat) +
-			QStringLiteral(", ") +
-			reactionEncoderSummaryText(result));
-	}
-
 	if (reactionFormatCombo) {
 		QSignalBlocker block(reactionFormatCombo);
 		setComboCurrentData(
@@ -3913,8 +3825,6 @@ void VirtuEditDock::updateReactionSettingsUI()
 			QString::fromUtf8(normalizeReactionOutputFormat(
 						  reactionFormat)
 						  .c_str()));
-		reactionFormatCombo->setToolTip(
-			"File format for the separate Reaction Video.");
 	}
 
 	if (reactionVideoSettingLabel && reactionVideoSettingCombo) {
@@ -3943,8 +3853,6 @@ void VirtuEditDock::updateReactionSettingsUI()
 				     {128, 160, 192, 256, 320},
 				     result.audioBitrate, QString(),
 				     QStringLiteral(" kbps"));
-		reactionAudioBitrateCombo->setToolTip(
-			"Audio bitrate for the separate Reaction Video file.");
 	}
 	if (reactionResetObsBtn) {
 		reactionResetObsBtn->setEnabled(custom.enabled() ||
@@ -4117,8 +4025,6 @@ void VirtuEditDock::clearRecordingOutputState()
 	reactOutputNeedsAttention = false;
 	jsonOutputNeedsAttention = false;
 	compositeOutputNeedsAttention = false;
-	if (syncCountLabel)
-		syncCountLabel->setText(syncTimingCountText(0));
 	updateCompletionActions();
 }
 
@@ -4364,7 +4270,9 @@ void VirtuEditDock::onUrlSubmit()
 	std::string videoId = extractVideoId(url);
 	if (videoId.empty()) {
 		videoInfoLabel->setText(
-			"Paste a YouTube watch, Shorts, Live, embed, or youtu.be link.");
+			virtuedit_is_youtube_shorts_link(url.toStdString())
+				? "YouTube Shorts are not supported. Use a regular YouTube video."
+				: "Paste a YouTube watch, Live, embed, or youtu.be link.");
 		videoInfoLabel->setStyleSheet(STYLE_ERROR);
 		videoLoading = false;
 		videoLoaded = hadLoadedVideo;
@@ -4452,7 +4360,7 @@ void VirtuEditDock::onVideoError(int code)
 		break;
 	case 2:
 		msg = QStringLiteral(
-			"Invalid video link. Paste a YouTube watch, Shorts, Live, embed, or youtu.be URL.");
+			"Invalid video link. Paste a YouTube watch, Live, embed, or youtu.be URL.");
 		break;
 	default:
 		msg = QStringLiteral(
@@ -4866,7 +4774,6 @@ void VirtuEditDock::onCompositeRecordingStarted()
 				playbackLabel->setText("-- 00:00 / 00:00");
 				playbackLabel->setStyleSheet(STYLE_BODY_LABEL);
 			}
-			syncCountLabel->setText(syncTimingCountText(0));
 			if (stopRecBtn) {
 				stopRecBtn->setText("Stop Recording");
 				stopRecBtn->setEnabled(true);
@@ -5204,7 +5111,7 @@ void VirtuEditDock::saveSyncJson()
 	const char *statusStyle = STYLE_COMPLETE_STATUS_ERROR;
 	CompletionAttention attention = CompletionAttention::NeedsAttention;
 	if (jsonReady && syncTimingReady) {
-		statusText = syncFileSavedStatusText(count);
+		statusText = completeStatusSavedText();
 		statusStyle = STYLE_COMPLETE_STATUS_SUCCESS;
 		attention = CompletionAttention::Normal;
 	} else if (jsonReady) {
@@ -5461,8 +5368,6 @@ void VirtuEditDock::onYouTubeStateChanged()
 
 void VirtuEditDock::onTimestampReceived()
 {
-	int count = static_cast<int>(yt->getSyncPoints().size());
-	syncCountLabel->setText(syncTimingCountText(count));
 	if (pages->currentWidget() == completePage)
 		saveSyncJsonIfOutputReady();
 }
