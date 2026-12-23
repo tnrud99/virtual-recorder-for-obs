@@ -4270,9 +4270,7 @@ void VirtuEditDock::onUrlSubmit()
 	std::string videoId = extractVideoId(url);
 	if (videoId.empty()) {
 		videoInfoLabel->setText(
-			virtuedit_is_youtube_shorts_link(url.toStdString())
-				? "YouTube Shorts are not supported. Use a regular YouTube video."
-				: "Paste a YouTube watch, Live, embed, or youtu.be link.");
+			"Paste a YouTube watch, Shorts, Live, embed, or youtu.be link.");
 		videoInfoLabel->setStyleSheet(STYLE_ERROR);
 		videoLoading = false;
 		videoLoaded = hadLoadedVideo;
@@ -4360,7 +4358,7 @@ void VirtuEditDock::onVideoError(int code)
 		break;
 	case 2:
 		msg = QStringLiteral(
-			"Invalid video link. Paste a YouTube watch, Live, embed, or youtu.be URL.");
+			"Invalid video link. Paste a YouTube watch, Shorts, Live, embed, or youtu.be URL.");
 		break;
 	default:
 		msg = QStringLiteral(

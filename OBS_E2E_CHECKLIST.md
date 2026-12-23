@@ -138,8 +138,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 
 ## YouTube URL And Load Failures
 
-- Paste watch, youtu.be, Live, embed, and mobile YouTube links and confirm valid videos load.
-- Paste a Shorts link and confirm the dock says Shorts are not supported.
+- Paste watch, youtu.be, Shorts, Live, embed, and mobile YouTube links and confirm valid videos load.
 - Paste an invalid YouTube link and confirm the dock asks for a supported YouTube link.
 - After loading a valid video, edit the URL and confirm the current video can be kept.
 - Try loading a second video that fails and confirm the previous loaded video is restored.
