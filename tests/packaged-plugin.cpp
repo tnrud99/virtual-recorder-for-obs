@@ -224,9 +224,15 @@ int main(int argc, char **argv)
 		QDir(argv[5]).absoluteFilePath(QString::fromUtf8("녹화 폴더"));
 	check(QDir().mkpath(folderName), "create a Korean folder");
 	const std::string folder = folderName.toStdString();
+	// OBS uses / on Windows too, and names the settings folder from it.
+	const std::string binary =
+		QDir::fromNativeSeparators(argv[1]).toStdString();
+	const std::string data =
+		QDir::fromNativeSeparators(argv[2]).toStdString();
 
 	if (!obs_startup("en-US", (folder + "/config").c_str(), nullptr) ||
-	    obs_open_module(&plugin, argv[1], argv[2]) != MODULE_SUCCESS) {
+	    obs_open_module(&plugin, binary.c_str(), data.c_str()) !=
+		    MODULE_SUCCESS) {
 		std::fprintf(stderr, "OBS could not open the plugin\n");
 		return 1;
 	}
