@@ -4292,7 +4292,7 @@ void VirtuEditDock::onUrlSubmit()
 	std::string videoId = extractVideoId(url);
 	if (videoId.empty()) {
 		videoInfoLabel->setText(
-			virtuedit_is_youtube_shorts_link(url.toStdString())
+			virtuedit_is_youtube_shorts_link(url.toUtf8().constData())
 				? "YouTube Shorts are not supported. Use a regular YouTube video."
 				: "Paste a YouTube watch, Live, embed, or youtu.be link.");
 		videoInfoLabel->setStyleSheet(STYLE_ERROR);
