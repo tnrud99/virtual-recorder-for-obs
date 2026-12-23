@@ -5,6 +5,7 @@
 #include "ffmpeg-extract.hpp"
 #include "obs-utils.hpp"
 #include "recorder-update.hpp"
+#include "video-file-check.hpp"
 #include "youtube-url.hpp"
 #include <obs.h>
 #include <obs-frontend-api.h>
@@ -20,6 +21,7 @@
 #include <QGridLayout>
 #include <QIcon>
 #include <QListWidgetItem>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -36,26 +38,11 @@
 #include <filesystem>
 #include <system_error>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/statvfs.h>
-#endif
-
 // Free space (in GB) on the volume containing `dir`; -1 on failure.
 static double freeDiskGB(const std::string &dir)
 {
-#ifdef _WIN32
-	ULARGE_INTEGER freeBytes;
-	if (GetDiskFreeSpaceExA(dir.c_str(), &freeBytes, nullptr, nullptr))
-		return (double)freeBytes.QuadPart / 1e9;
-	return -1;
-#else
-	struct statvfs st;
-	if (statvfs(dir.c_str(), &st) == 0)
-		return (double)st.f_bavail * (double)st.f_frsize / 1e9;
-	return -1;
-#endif
+	const int64_t bytes = virtuedit_free_bytes(dir);
+	return bytes < 0 ? -1 : (double)bytes / 1e9;
 }
 
 static QString videoSizeText(const char *label, const VirtuEditCanvasSize &size)
@@ -266,8 +253,12 @@ static std::string obsRecordingOutputFormat()
 	const char *mode = config_get_string(config, "Output", "Mode");
 	const bool advanced = mode && std::strcmp(mode, "Advanced") == 0;
 	const char *section = advanced ? "AdvOut" : "SimpleOutput";
-	const char *raw = config_get_string(config, section, "RecFormat2");
-	if (!raw || !*raw)
+	const char *recType = config_get_string(config, "AdvOut", "RecType");
+	const bool customOutput = advanced && recType &&
+				  std::strcmp(recType, "FFmpeg") == 0;
+	const char *raw = config_get_string(
+		config, section, customOutput ? "FFExtension" : "RecFormat2");
+	if (!customOutput && (!raw || !*raw))
 		raw = config_get_string(config, section, "RecFormat");
 
 	const std::string format = raw ? normalizeReactionOutputFormat(
@@ -886,8 +877,9 @@ static QString reactionEncoderSummaryText(
 	const ReactionEncoderSettings &settings)
 {
 	QString video = QStringLiteral("x264 ");
-	if (settings.rateControl == "CBR") {
-		video += QStringLiteral("CBR ") +
+	if (settings.usesBitrate()) {
+		video += QString::fromStdString(settings.rateControl) +
+			 QStringLiteral(" ") +
 			 QString::number(settings.videoBitrate) +
 			 QStringLiteral(" kbps");
 	} else {
@@ -1012,10 +1004,68 @@ static QString compositeFinalizingTooltipText()
 		"Waiting for OBS to finish writing the Combined Video using your current OBS recording settings.");
 }
 
-static QString reactionSavedAsMkvTooltipText()
+static QString completeStatusIncompleteText()
+{
+	return QStringLiteral("Saved, but incomplete");
+}
+
+static QString fileSizeText(int64_t bytes)
+{
+	const double gb = (double)bytes / 1e9;
+	return gb >= 1.0 ? QString::number(gb, 'f', 1) + QStringLiteral(" GB") :
+			   QString::number((double)bytes / 1e6, 'f', 0) +
+				   QStringLiteral(" MB");
+}
+
+static QString sendLogText()
 {
 	return QStringLiteral(
-		"Format conversion did not finish.\nThe MKV Reaction Video was saved and can be used.");
+		"If this happens again, email help@virtuedit.com with your OBS log (Help > Log Files).");
+}
+
+// Names a cause only when it is known.
+static QString reactionProblemText(const WebcamRecorder::FinalizeResult &result)
+{
+	using Problem = WebcamRecorder::Problem;
+	switch (result.problem) {
+	case Problem::DiskFull:
+		return QStringLiteral(
+			"The disk filled up while recording, so the end of the Reaction Video is missing. Free up space before you record again.");
+	case Problem::StoppedEarly:
+		return QStringLiteral(
+			       "OBS stopped recording the Reaction Video early, so its end is missing. ") +
+		       sendLogText();
+	case Problem::PartMissing:
+		return QStringLiteral(
+			       "A part of the Reaction Video may be missing. Check it before you use it. The MKV original is kept in the same folder. ") +
+		       sendLogText();
+	case Problem::NoRoomToConvert:
+		if (result.neededBytes > 0)
+			return QStringLiteral("Not enough disk space to convert the video: ") +
+			       fileSizeText(result.neededBytes) +
+			       QStringLiteral(" needed, ") +
+			       fileSizeText(result.freeBytes) +
+			       QStringLiteral(
+				       " free. It was saved as MKV and can be used.");
+		return QStringLiteral(
+			"The disk filled up while converting the video. It was saved as MKV and can be used.");
+	case Problem::ConversionFailed:
+		return QStringLiteral(
+			       "The video could not be converted. It was saved as MKV and can be used. ") +
+		       sendLogText();
+	case Problem::None:
+		break;
+	}
+	return QString();
+}
+
+static QString reactionInterruptedText(WebcamRecorder::Problem problem)
+{
+	if (problem == WebcamRecorder::Problem::DiskFull)
+		return QStringLiteral(
+			"The disk is full, so the Reaction Video stopped recording. Click Stop Recording, then free up space.");
+	return QStringLiteral(
+		"OBS stopped recording the Reaction Video. Click Stop Recording, then record again.");
 }
 
 static QString reactionFailedTooltipText()
@@ -2582,10 +2632,10 @@ void VirtuEditDock::setupReadyPage()
 
 	connect(reactionVideoSettingCombo,
 		QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-		[this](int) { onReactionSettingsEdited(); });
+		[this](int) { onReactionSettingsEdited(true); });
 	connect(reactionAudioBitrateCombo,
 		QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-		[this](int) { onReactionSettingsEdited(); });
+		[this](int) { onReactionSettingsEdited(false); });
 	connect(reactionFormatCombo,
 		QOverload<int>::of(&QComboBox::currentIndexChanged), this,
 		[this](int) { onReactionFormatChanged(); });
@@ -2738,6 +2788,12 @@ void VirtuEditDock::setupRecordingPage()
 	recTimeLabel = new QLabel("REC 00:00:00");
 	recTimeLabel->setStyleSheet(STYLE_REC_BADGE);
 	layout->addWidget(recTimeLabel);
+
+	recInterruptedLabel = new QLabel("");
+	recInterruptedLabel->setStyleSheet(STYLE_ERROR_TITLE);
+	recInterruptedLabel->setWordWrap(true);
+	recInterruptedLabel->hide();
+	layout->addWidget(recInterruptedLabel);
 
 	layout->addWidget(makeSeparator());
 	layout->addSpacing(4);
@@ -2903,6 +2959,14 @@ void VirtuEditDock::setupCompletePage()
 	addFileRow(2, "Combined Video", &compositeStatusLabel);
 	layout->addWidget(fileTableWidget);
 
+	reactProblemLabel = new QLabel("");
+	reactProblemLabel->setStyleSheet(STYLE_ERROR);
+	reactProblemLabel->setWordWrap(true);
+	reactProblemLabel->setMinimumWidth(0);
+	reactProblemLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	reactProblemLabel->hide();
+	layout->addWidget(reactProblemLabel);
+
 	layout->addWidget(makeSeparator());
 	layout->addSpacing(6);
 
@@ -2916,7 +2980,7 @@ void VirtuEditDock::setupCompletePage()
 	recordAnotherBtn = new QPushButton("Record Same Video Again");
 	recordAnotherBtn->setStyleSheet(STYLE_PRIMARY_BTN_ACTIVE);
 	recordAnotherBtn->setToolTip(
-		"Use the same loaded YouTube link. You will return to Position & Size before recording again.");
+		"Use the same loaded YouTube link. You will return to YouTube Video before recording again.");
 	connect(recordAnotherBtn, &QPushButton::clicked, this,
 		&VirtuEditDock::onRecordAnotherTake);
 	nextTakeLayout->addWidget(recordAnotherBtn);
@@ -3180,6 +3244,8 @@ void VirtuEditDock::updateReadiness()
 		readyStep && !controlsNeedRepair &&
 		readyWorkflowStep == READY_STEP_RECORD;
 	bool showRecordingPanel = showRecordStep || recordingBusy;
+	if (!showRecordingPanel)
+		startProblem.clear();
 	if (deviceReadyLabel) {
 		deviceReadyLabel->setText(
 			devicesReady ?
@@ -3624,6 +3690,10 @@ void VirtuEditDock::updateReadiness()
 			style = STYLE_ERROR;
 		} else if (showRecordStep && !playerControlsOpened) {
 			summary = openControlsForSyncText();
+		} else if (!startProblem.isEmpty()) {
+			// videoInfoLabel is hidden on this step.
+			summary = startProblem;
+			style = STYLE_ERROR;
 		} else if (audioRisk) {
 			summary = QStringLiteral(
 				"Ready to record. Check audio routing if needed.");
@@ -3779,11 +3849,13 @@ void VirtuEditDock::updateReactionSettingsUI()
 	const ReactionEncoderCustomSettings custom =
 		sceneMgr ? sceneMgr->getReactionEncoderCustomSettings() :
 			   ReactionEncoderCustomSettings();
+	// Advanced Output has a bitrate for each track: show the one in use.
+	const int audioTrack =
+		sceneMgr ? sceneMgr->expectedSeparatedTrackIndex() : -1;
 	const ReactionEncoderSettings imported =
-		WebcamRecorder::getEncoderSettings(-1, nullptr);
+		WebcamRecorder::getEncoderSettings(audioTrack, nullptr);
 	const ReactionEncoderSettings result =
-		WebcamRecorder::getEncoderSettings(
-			-1, custom.enabled ? &custom : nullptr);
+		WebcamRecorder::getEncoderSettings(audioTrack, &custom);
 	const std::string reactionFormat = selectedReactionOutputFormat();
 	const std::string obsFormat = obsRecordingOutputFormat();
 	const bool formatCustomized =
@@ -3792,10 +3864,16 @@ void VirtuEditDock::updateReactionSettingsUI()
 				     .empty();
 
 	if (reactionSettingsImportedLabel) {
+		QString prefix = QStringLiteral(", ");
+		if (imported.match == ReactionEncoderSettings::Match::Closest)
+			prefix = QStringLiteral(". Closest match: ");
+		else if (imported.match ==
+			 ReactionEncoderSettings::Match::NotFound)
+			prefix = QStringLiteral(
+				". Couldn't read the OBS video quality, using ");
 		reactionSettingsImportedLabel->setText(
 			QStringLiteral("OBS setting: ") +
-			reactionFormatDisplayName(obsFormat) +
-			QStringLiteral(", ") +
+			reactionFormatDisplayName(obsFormat) + prefix +
 			reactionEncoderSummaryText(imported));
 	}
 	if (reactionSettingsResultLabel) {
@@ -3819,7 +3897,7 @@ void VirtuEditDock::updateReactionSettingsUI()
 
 	if (reactionVideoSettingLabel && reactionVideoSettingCombo) {
 		QSignalBlocker block(reactionVideoSettingCombo);
-		if (imported.rateControl == "CBR") {
+		if (imported.usesBitrate()) {
 			reactionVideoSettingLabel->setText("Video bitrate");
 			populateIntegerCombo(
 				reactionVideoSettingCombo,
@@ -3847,32 +3925,35 @@ void VirtuEditDock::updateReactionSettingsUI()
 			"Audio bitrate for the separate Reaction Video file.");
 	}
 	if (reactionResetObsBtn) {
-		reactionResetObsBtn->setEnabled(custom.enabled ||
+		reactionResetObsBtn->setEnabled(custom.enabled() ||
 						formatCustomized);
 		reactionResetObsBtn->setStyleSheet(STYLE_SMALL_BTN);
 		reactionResetObsBtn->setToolTip(
-			(custom.enabled || formatCustomized) ?
+			(custom.enabled() || formatCustomized) ?
 				QStringLiteral("Use your current OBS recording values again.") :
 				QStringLiteral("Reaction Video is already using your current OBS recording values."));
 	}
 }
 
-void VirtuEditDock::onReactionSettingsEdited()
+void VirtuEditDock::onReactionSettingsEdited(bool videoChanged)
 {
 	if (!sceneMgr || !reactionVideoSettingCombo || !reactionAudioBitrateCombo)
 		return;
-	const ReactionEncoderSettings imported =
-		WebcamRecorder::getEncoderSettings(-1, nullptr);
-	ReactionEncoderCustomSettings custom;
-	custom.enabled = true;
-	custom.crf = imported.crf;
-	custom.videoBitrate = imported.videoBitrate;
-	custom.audioBitrate = currentIntegerComboValue(reactionAudioBitrateCombo);
-	if (imported.rateControl == "CBR")
-		custom.videoBitrate =
-			currentIntegerComboValue(reactionVideoSettingCombo);
+	const ReactionEncoderSettings imported = WebcamRecorder::getEncoderSettings(
+		sceneMgr->expectedSeparatedTrackIndex(), nullptr);
+	// Keep only what the user changed, so the rest still follows OBS.
+	// Picking the OBS value again goes back to following it.
+	ReactionEncoderCustomSettings custom =
+		sceneMgr->getReactionEncoderCustomSettings();
+	const int value = currentIntegerComboValue(
+		videoChanged ? reactionVideoSettingCombo
+			     : reactionAudioBitrateCombo);
+	if (!videoChanged)
+		custom.audioBitrate = value == imported.audioBitrate ? 0 : value;
+	else if (imported.usesBitrate())
+		custom.videoBitrate = value == imported.videoBitrate ? 0 : value;
 	else
-		custom.crf = currentIntegerComboValue(reactionVideoSettingCombo);
+		custom.crf = value == imported.crf ? -1 : value;
 
 	sceneMgr->saveReactionEncoderCustomSettings(custom);
 	updateReactionSettingsUI();
@@ -4027,7 +4108,8 @@ bool VirtuEditDock::isRecordingFlowBusy() const
 
 bool VirtuEditDock::isCompletionProcessing() const
 {
-	return isRecordingFlowBusy() || waitingForComposite;
+	return isRecordingFlowBusy() || waitingForComposite ||
+	       (yt && yt->isRecording());
 }
 
 void VirtuEditDock::updateCompletionActions()
@@ -4065,7 +4147,7 @@ void VirtuEditDock::updateCompletionActions()
 				"Available when the same YouTube video is still loaded.");
 		} else {
 			recordAnotherBtn->setToolTip(
-				"Use the same loaded YouTube link. You will return to Position & Size before recording again.");
+				"Use the same loaded YouTube link. You will return to YouTube Video before recording again.");
 		}
 	}
 		if (newVideoBtn) {
@@ -4154,6 +4236,14 @@ void VirtuEditDock::setReactOutputStatus(const QString &text,
 			tooltip += stdPathToQString(lastReactPath);
 		}
 		reactStatusLabel->setToolTip(tooltip);
+	}
+	if (reactProblemLabel) {
+		// Say what went wrong without having to hover.
+		const bool problem = style == STYLE_COMPLETE_STATUS_WARNING ||
+				     style == STYLE_COMPLETE_STATUS_ERROR;
+		reactProblemLabel->setText(problem ? detailTooltip : QString());
+		reactProblemLabel->setVisible(problem &&
+					      !detailTooltip.isEmpty());
 	}
 	updateCompletionActions();
 }
@@ -4498,6 +4588,14 @@ void VirtuEditDock::onFixPlayerControls()
 	updateReadiness();
 }
 
+void VirtuEditDock::showStartProblem(const QString &message)
+{
+	startProblem = message;
+	videoInfoLabel->setText(message);
+	videoInfoLabel->setStyleSheet(STYLE_ERROR);
+	updateReadiness();
+}
+
 void VirtuEditDock::onStartRecording()
 {
 	if (isCompletionProcessing()) {
@@ -4526,10 +4624,8 @@ void VirtuEditDock::onStartRecording()
 	SceneManager::PlayerControlsState controlsState =
 		sceneMgr->getPlayerControlsState();
 	if (!controlsState.exactlyOneVisible()) {
-		videoInfoLabel->setText(
+		showStartProblem(
 			playerControlsBlockingMessage(controlsState));
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		return;
 	}
 	if (yt->repairBrowserSourceSettings(loadedVideoId)) {
@@ -4546,27 +4642,31 @@ void VirtuEditDock::onStartRecording()
 		updateReadiness();
 		return;
 	}
+	startProblem.clear();
 	if (startRecBtn)
 		startRecBtn->setEnabled(false);
 
 	// Guard: OBS already recording (manually). Our flow owns the composite
 	// recording, so refuse rather than fight an in-progress capture.
 	if (obs_frontend_recording_active()) {
-		videoInfoLabel->setText(
+		showStartProblem(
 			"OBS is already recording. Stop OBS recording, then start "
 			"from Virtual Recorder so Reaction Video and sync timing start together.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
+		return;
+	}
+
+	if (WebcamRecorder::obsUsesHdr()) {
+		showStartProblem(
+			"Virtual Recorder can't record in HDR. In OBS, open Settings > Advanced > Video, "
+			"set Color Space to Rec. 709 and Color Format to NV12, then start again.");
 		return;
 	}
 
 	std::string dir = getRecordingOutputDir();
 	if (dir.empty()) {
-		videoInfoLabel->setText(
+		showStartProblem(
 			"Virtual Recorder needs OBS Advanced Output > Custom Output "
 			"(FFmpeg) to write to a file. URL-only output cannot create a Combined Video.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		return;
 	}
 
@@ -4578,9 +4678,7 @@ void VirtuEditDock::onStartRecording()
 			 "Low disk space (%.1f GB free). Free up space "
 			 "before recording.",
 			 freeGB);
-		videoInfoLabel->setText(buf);
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
+		showStartProblem(buf);
 		return;
 	}
 	if (freeGB >= 0 && freeGB < 5.0)
@@ -4593,10 +4691,8 @@ void VirtuEditDock::onStartRecording()
 								sceneMgr->getCurrentSceneId()) :
 							std::string();
 	if (currentScene.id.empty()) {
-		videoInfoLabel->setText(
+		showStartProblem(
 			"No OBS scene selected. Select an OBS scene before recording.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		return;
 	}
 	if (!configuredSceneUuid.empty() &&
@@ -4616,10 +4712,8 @@ void VirtuEditDock::onStartRecording()
 			return;
 		}
 
-		videoInfoLabel->setText(
+		showStartProblem(
 			"Couldn't use the current OBS scene. Check OBS scenes, then start again.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		return;
 	}
 
@@ -4635,14 +4729,12 @@ void VirtuEditDock::onStartRecording()
 	if (!sceneMgr->setupAudioTracks()) {
 		restoreRecordingSceneState();
 		const std::string setupError = sceneMgr->getLastAudioSetupError();
-		videoInfoLabel->setText(
+		showStartProblem(
 			setupError.empty()
 				? QStringLiteral(
 					  "Couldn't prepare the selected audio. Check the selected OBS audio sources, then start again.")
 				: QString::fromUtf8(setupError.c_str(),
 						    static_cast<int>(setupError.size())));
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		blog(LOG_ERROR,
 		     "[VirtuEdit] Recording aborted: audio track setup failed");
 		return;
@@ -4651,11 +4743,9 @@ void VirtuEditDock::onStartRecording()
 	int reactionAudioTrack = sceneMgr->getSeparatedTrackIndex();
 	if (!sceneMgr->getScene() || reactionAudioTrack < 0) {
 		restoreRecordingSceneState();
-		videoInfoLabel->setText(
+		showStartProblem(
 			"Couldn't prepare reaction-only recording. Check the "
 			"OBS scene and selected audio sources, then start again.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		blog(LOG_ERROR,
 		     "[VirtuEdit] Recording aborted: recorder inputs missing");
 		return;
@@ -4670,11 +4760,9 @@ void VirtuEditDock::onStartRecording()
 		createRecordingSessionBase(dir, dateCode, slug);
 	if (recordingBase.isEmpty()) {
 		restoreRecordingSceneState();
-		videoInfoLabel->setText(
+		showStartProblem(
 			"Couldn't create the recording folder. Check the OBS "
 			"recording path, then start again.");
-		videoInfoLabel->setStyleSheet(STYLE_ERROR);
-		updateReadiness();
 		blog(LOG_ERROR,
 		     "[VirtuEdit] Recording aborted: failed to create session folder");
 		return;
@@ -4720,15 +4808,25 @@ void VirtuEditDock::onCompositeRecordingStarted()
 				sceneMgr->getSeparatedTrackIndex();
 			ReactionEncoderCustomSettings reactionCustom =
 				sceneMgr->getReactionEncoderCustomSettings();
-			const ReactionEncoderCustomSettings *reactionCustomPtr =
-				reactionCustom.enabled ? &reactionCustom : nullptr;
 			std::string reactPath = reactionMkvPathForBase(lastReactBase);
+			recInterruptedLabel->hide();
+			const int session = recordingSessionId;
+			webcamRecorder.setInterruptedCallback([this, session](
+				WebcamRecorder::Problem problem) {
+				QMetaObject::invokeMethod(
+					this,
+					[this, session, problem]() {
+						if (isCurrentRecordingSession(session))
+							onReactionInterrupted(problem);
+					},
+					Qt::QueuedConnection);
+			});
 			if (!sceneMgr->getScene() || reactionAudioTrack < 0 ||
 			    !webcamRecorder.start(sceneMgr->getScene(),
 						  yt->getBrowserSource(),
 						  reactPath,
 						  reactionAudioTrack,
-						  reactionCustomPtr)) {
+						  &reactionCustom)) {
 				abortRecordingStart(
 					"Couldn't start reaction-only recording. Check "
 					"the OBS scene, encoder, and disk settings, then "
@@ -4759,15 +4857,52 @@ void VirtuEditDock::onCompositeRecordingStarted()
 		Qt::QueuedConnection);
 }
 
+void VirtuEditDock::onObsClosing()
+{
+	if (!yt || !yt->isRecording())
+		return;
+
+	// No time to wait for the player or the conversion: save what is known,
+	// or the recording could not be synced later.
+	if (recordingActive) {
+		lastOverlay = sceneMgr->readOverlayPosition();
+		hasLastOverlay = true;
+		// It stays an MKV: nothing converts it after this.
+		lastReactPath = reactionMkvPathForBase(lastReactBase);
+	}
+	yt->stopRecording();
+	yt->finishWithoutPlayer();
+	syncClosedWithoutPlayer = true;
+	saveSyncJson();
+	blog(LOG_WARNING,
+	     "[VirtuEdit] OBS closed during a recording; Sync File saved");
+}
+
+void VirtuEditDock::onReactionInterrupted(WebcamRecorder::Problem problem)
+{
+	if (!recordingActive)
+		return;
+
+	const QString message = reactionInterruptedText(problem);
+	recInterruptedLabel->setText(message);
+	recInterruptedLabel->show();
+	// People watch the YouTube window while recording, not the dock.
+	auto *box = new QMessageBox(QMessageBox::Warning,
+				    QString::fromUtf8(APP_TITLE),
+				    message, QMessageBox::Ok, this);
+	box->setAttribute(Qt::WA_DeleteOnClose);
+	box->setModal(false);
+	box->show();
+	box->raise();
+}
+
 void VirtuEditDock::abortRecordingStart(const QString &message)
 {
 	setRecordingState(false, false, false, "abortRecordingStart");
 	stopActiveOutputsForCleanup();
 	restoreRecordingSceneState();
-	videoInfoLabel->setText(message);
-	videoInfoLabel->setStyleSheet(STYLE_ERROR);
 	clearRecordingOutputState();
-	updateReadiness();
+	showStartProblem(message);
 
 	blog(LOG_ERROR, "[VirtuEdit] Recording aborted: composite start failed");
 }
@@ -4838,6 +4973,15 @@ void VirtuEditDock::onStopRecording()
 			return;
 		saveSyncJson();
 	});
+	syncClosedWithoutPlayer = false;
+	QTimer::singleShot(3000, this, [this, session]() {
+		if (!isCurrentRecordingSession(session) ||
+		    !yt->finishWithoutPlayer())
+			return;
+		syncClosedWithoutPlayer = true;
+		saveSyncJson();
+		updateReadiness();
+	});
 	recTimer->stop();
 
 	lastOverlay = sceneMgr->readOverlayPosition();
@@ -4854,10 +4998,14 @@ void VirtuEditDock::onStopRecording()
 						  ? std::string("mp4")
 						  : lastReactionOutputFormat;
 	webcamRecorder.stop(reactionFormat,
-			    [this, session](bool ok, const std::string &finalPath) {
+			    [this, session](const WebcamRecorder::FinalizeResult &result) {
 		QMetaObject::invokeMethod(
 			this,
-			[this, session, ok, finalPath]() {
+			[this, session, result]() {
+				const bool ok = result.success;
+				const std::string &finalPath = result.finalPath;
+				const QString problemText =
+					reactionProblemText(result);
 				if (!isCurrentRecordingSession(session)) {
 					blog(LOG_INFO,
 					     "[VirtuEdit] Ignored stale reaction finalize callback for session %d (current %d)",
@@ -4886,7 +5034,13 @@ void VirtuEditDock::onStopRecording()
 						normalizeReactionOutputFormat(savedFormat) ==
 						normalizeReactionOutputFormat(
 							lastReactionOutputFormat);
-					if (savedRequestedFormat) {
+					if (result.incomplete) {
+						setReactOutputStatus(
+							completeStatusIncompleteText(),
+							STYLE_COMPLETE_STATUS_WARNING,
+							CompletionAttention::NeedsAttention,
+							problemText);
+					} else if (savedRequestedFormat) {
 						setReactOutputStatus(
 							completeStatusSavedForFormatText(
 								savedFormat),
@@ -4897,7 +5051,7 @@ void VirtuEditDock::onStopRecording()
 							completeStatusSavedAsMkvText(),
 							STYLE_COMPLETE_STATUS_WARNING,
 							CompletionAttention::Normal,
-							reactionSavedAsMkvTooltipText());
+							problemText);
 					}
 				} else {
 					reactFinalizeFailed = true;
@@ -4905,7 +5059,8 @@ void VirtuEditDock::onStopRecording()
 						completeStatusFailedText(),
 						STYLE_COMPLETE_STATUS_ERROR,
 						CompletionAttention::NeedsAttention,
-						reactionFailedTooltipText());
+						problemText.isEmpty() ? reactionFailedTooltipText() :
+									problemText);
 					const std::string expectedJson =
 						lastReactBase.empty()
 							? std::string()
@@ -4932,7 +5087,8 @@ void VirtuEditDock::onStopRecording()
 	if (obs_frontend_recording_active())
 		obs_frontend_recording_stop();
 	else
-		onCompositeRecordingReady("");
+		onCompositeRecordingReady(endedCompositePath);
+	endedCompositePath.clear();
 
 	restoreRecordingSceneState();
 
@@ -5042,6 +5198,13 @@ void VirtuEditDock::saveSyncJson()
 	} else if (!jsonReady) {
 		detailTooltip = syncWriteFailedTooltipText();
 	}
+	if (jsonReady && syncTimingReady && syncClosedWithoutPlayer) {
+		statusText = QStringLiteral("Saved, check sync");
+		statusStyle = STYLE_COMPLETE_STATUS_WARNING;
+		attention = CompletionAttention::NeedsAttention;
+		detailTooltip = QStringLiteral(
+			"YouTube Controls stopped responding, so the last part of the sync timing is an estimate.");
+	}
 	setJsonOutputStatus(statusText, statusStyle, attention, detailTooltip);
 	updateOpenFolderButton();
 }
@@ -5065,7 +5228,14 @@ void VirtuEditDock::onCompositeRecordingReady(const std::string &path)
 		[this, path]() {
 			updateReleaseNoticeVisibility();
 			if (!waitingForComposite) {
-				if (!path.empty()) {
+				if (recordingActive) {
+					// Stopped with the OBS button or a hotkey,
+					// or OBS ran into an error.
+					blog(LOG_INFO,
+					     "[VirtuEdit] OBS recording ended first; stopping Virtual Recorder too");
+					endedCompositePath = path;
+					onStopRecording();
+				} else if (!path.empty()) {
 					blog(LOG_INFO,
 					     "[VirtuEdit] Ignored recording path outside active Virtual Recorder stop");
 				}

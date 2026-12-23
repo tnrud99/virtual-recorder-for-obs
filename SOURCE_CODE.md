@@ -12,9 +12,9 @@ build and package it.
 
 ### FFmpeg for macOS and Windows
 
-- Version: 7.0.2
-- macOS source archive: https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz
-- Windows source archive: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n7.0.2.tar.gz
+- Version: 7.1.6
+- macOS source archive: https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
+- Windows source archive: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n7.1.6.tar.gz
 - Build configuration: `scripts/build-ffmpeg-lgpl.sh` in the matching plugin
   source release
 

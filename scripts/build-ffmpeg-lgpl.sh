@@ -8,10 +8,11 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/build-ffmpeg-lgpl.sh          # build for current arch
-#   FFMPEG_VERSION=7.1 ./scripts/...        # override version
+#   FFMPEG_VERSION=x FFMPEG_SHA256=y ./scripts/...  # another version
 # ──────────────────────────────────────────────────────────────
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-7.0.2}"
+DEFAULT_FFMPEG_VERSION="7.1.6"
+FFMPEG_VERSION="${FFMPEG_VERSION:-$DEFAULT_FFMPEG_VERSION}"
 MACOS_DEPLOYMENT_TARGET="${MACOS_DEPLOYMENT_TARGET:-12.0}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,12 +39,15 @@ INSTALL_DIR="$ROOT_DIR/build/ffmpeg-dist$arch_suffix"
 ARCHIVE="ffmpeg-${FFMPEG_VERSION}.tar.xz"
 SRC_DIR="$BUILD_DIR/ffmpeg-${FFMPEG_VERSION}"
 SOURCE_URL="https://ffmpeg.org/releases/$ARCHIVE"
-SOURCE_SHA256="8646515b638a3ad303e23af6a3587734447cb8fc0a0c064ecdb8e95c4fd8b389"
+SOURCE_SHA256="d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f"
 if [[ "$ffmpeg_name" == "ffmpeg.exe" ]]; then
   ARCHIVE="ffmpeg-n${FFMPEG_VERSION}.tar.gz"
   SRC_DIR="$BUILD_DIR/FFmpeg-n${FFMPEG_VERSION}"
   SOURCE_URL="https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n${FFMPEG_VERSION}"
-  SOURCE_SHA256="5eb46d18d664a0ccadf7b0adee03bd3b7fa72893d667f36c69e202a807e6d533"
+  SOURCE_SHA256="49aad8687dbbe198ddedff319716fc6e2bbff34e8ed20b633c6ff174abaabc90"
+fi
+if [[ "$FFMPEG_VERSION" != "$DEFAULT_FFMPEG_VERSION" ]]; then
+  SOURCE_SHA256="${FFMPEG_SHA256:?Set FFMPEG_SHA256 to the checksum of $SOURCE_URL}"
 fi
 
 # ── Download source ──────────────────────────────────────────
@@ -54,12 +58,10 @@ if [[ ! -f "$BUILD_DIR/$ARCHIVE" ]]; then
   mv "$BUILD_DIR/$ARCHIVE.partial" "$BUILD_DIR/$ARCHIVE"
 fi
 
-if [[ "$FFMPEG_VERSION" == "7.0.2" ]]; then
-  checksum=(sha256sum -c -)
-  if [[ "$host_os" == "Darwin" ]]; then checksum=(shasum -a 256 -c -); fi
-  (cd "$BUILD_DIR" && printf "%s  %s\n" \
-    "$SOURCE_SHA256" "$ARCHIVE" | "${checksum[@]}")
-fi
+checksum=(sha256sum -c -)
+if [[ "$host_os" == "Darwin" ]]; then checksum=(shasum -a 256 -c -); fi
+(cd "$BUILD_DIR" && printf "%s  %s\n" \
+  "$SOURCE_SHA256" "$ARCHIVE" | "${checksum[@]}")
 
 if [[ ! -d "$SRC_DIR" ]]; then
   echo "==> Extracting..."

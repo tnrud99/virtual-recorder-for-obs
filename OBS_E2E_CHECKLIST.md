@@ -30,7 +30,8 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - `Install-Windows.bat`
   - `Uninstall-Windows.bat`
   - `How to Install.txt`
-  - `virtuedit-obs/bin/64bit/virtuedit-obs.dll`
+  - `virtuedit-obs/virtuedit-obs.dll` (OBS 33 and later)
+  - `virtuedit-obs/bin/64bit/virtuedit-obs.dll` (OBS 32, the same file)
   - `virtuedit-obs/LICENSE.txt`
   - `virtuedit-obs/THIRD_PARTY_LICENSES.txt`
   - `virtuedit-obs/SOURCE_CODE.txt`
@@ -111,6 +112,9 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
 - Step 4:
   - Confirm the page shows the current OBS recording setting and the resulting Reaction Video setting.
   - Confirm the page allows direct Reaction Video adjustment: video bitrate for CBR, or CRF for quality-based output.
+  - In OBS Advanced Output, change the recording quality and confirm this page follows it. With an encoder other than x264 it reads `Closest match`.
+  - In OBS Settings > Advanced, set Color Space to Rec. 2100 (PQ) and confirm Start explains that HDR can't be recorded. With Rec. 709 and P010 or I444, confirm the Reaction Video records with the right colors.
+  - Change only `Audio bitrate`, then change the OBS video quality, and confirm the Reaction Video quality still follows OBS.
   - Confirm `Audio bitrate` can be adjusted directly.
   - Confirm changing a value updates the resulting Reaction Video setting and persists after restarting OBS.
   - Confirm `Reset to OBS Values` returns Reaction Video format, quality, and audio bitrate to the current OBS values.
@@ -183,6 +187,10 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - stop
 - Confirm the recording page updates timer and sync timing count.
 - Click `Stop Recording` once and confirm the button changes to `Finalizing...` and the recording page keeps saying files are finalizing until the complete screen opens.
+- Record again and stop with the OBS `Stop Recording` button. Confirm Virtual Recorder stops too, and all three files are saved together.
+- Close OBS while recording. Confirm the folder keeps the Reaction Video (MKV) and a Sync File.
+- If a recording can't start, confirm the reason appears in red above `Start Recording`.
+- Reload or close the YouTube Controls page while recording, then stop. Confirm the Sync File leaves `Finalizing...` within a few seconds.
 - Confirm `Start Recording` cannot start another recording while files are finalizing.
 - Confirm repeated stop clicks do not create duplicate finalize work.
 - Confirm stale timers/callbacks from one recording do not update a later recording.
@@ -223,6 +231,7 @@ For the shorter pre-test pass, use `OBS_RELEASE_SMOKE_TEST.md`.
   - `Saved` for MP4
   - `Saved as MOV` for MOV
   - `Saved as MKV` for selected MKV or when conversion fails but MKV exists
+  - `Saved, but incomplete` when the recording stopped early (for example, the disk filled up); the MKV is kept
   - `Failed` when no usable reaction file exists
 - Confirm Sync File shows:
   - `Saved (N)` when sync timing exists

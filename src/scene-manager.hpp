@@ -42,6 +42,8 @@ public:
 	void restoreAudioTracks();
 	bool restorePendingAudioTracks();
 	int getSeparatedTrackIndex() const { return separatedTrack; }
+	// The track the next recording will use, also before it is set up.
+	int expectedSeparatedTrackIndex() const;
 	std::string getLastAudioSetupError() const { return audioSetupError; }
 
 	// Webcam overlay position (normalized 0~1)

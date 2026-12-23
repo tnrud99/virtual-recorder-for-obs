@@ -221,6 +221,11 @@ static void on_frontend_event(enum obs_frontend_event event, void *data)
 		}
 		break;
 	}
+	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
+		// The last event before OBS clears its scenes.
+		if (dock)
+			dock->onObsClosing();
+		break;
 	case OBS_FRONTEND_EVENT_RECORDING_STARTED:
 		if (dock)
 			dock->onCompositeRecordingStarted();

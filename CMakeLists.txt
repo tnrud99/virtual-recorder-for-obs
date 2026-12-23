@@ -6,7 +6,7 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND
         "Minimum supported macOS version")
 endif()
 
-project(virtuedit-obs VERSION 1.0.0)
+project(virtuedit-obs VERSION 1.0.1)
 
 include(CTest)
 
@@ -105,6 +105,7 @@ add_library(${PROJECT_NAME} MODULE
     src/reaction-encoder-settings.hpp
     src/audio-track-selection.hpp
     src/obs-utils.hpp
+    src/video-file-check.hpp
 )
 
 # OBS supplies Qt at runtime, so do not request a separate Qt deployment.
@@ -219,4 +220,27 @@ if(BUILD_TESTING)
         AUTORCC OFF
     )
     add_test(NAME overlay-limits COMMAND overlay-limits-test)
+
+    add_executable(video-file-check-test
+        tests/video-file-check.cpp
+    )
+    target_include_directories(video-file-check-test PRIVATE src)
+    set_target_properties(video-file-check-test PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        AUTORCC OFF
+    )
+    add_test(NAME video-file-check COMMAND video-file-check-test)
+
+    add_executable(reaction-encoder-settings-test
+        tests/reaction-encoder-settings.cpp
+    )
+    target_include_directories(reaction-encoder-settings-test PRIVATE src)
+    set_target_properties(reaction-encoder-settings-test PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        AUTORCC OFF
+    )
+    add_test(NAME reaction-encoder-settings
+        COMMAND reaction-encoder-settings-test)
 endif()

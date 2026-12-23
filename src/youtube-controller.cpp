@@ -520,6 +520,7 @@ void YouTubeController::startRecording()
 		std::lock_guard<std::mutex> lock(cbMtx);
 		recording = true;
 		stopRequested = false;
+		recordingStarted = std::chrono::steady_clock::now();
 		recordingGeneration++;
 		generation = recordingGeneration;
 		activeProducerId.clear();
@@ -540,6 +541,7 @@ void YouTubeController::stopRecording()
 		std::lock_guard<std::mutex> lock(cbMtx);
 		if (recording && !stopRequested) {
 			stopRequested = true;
+			recordingStopRequested = std::chrono::steady_clock::now();
 			shouldStop = true;
 			generation = recordingGeneration;
 		}
@@ -552,6 +554,50 @@ void YouTubeController::stopRecording()
 	    << generation << "}";
 	sendCommand(cmd.str());
 	blog(LOG_INFO, "[VirtuEdit] Timestamp recording stop requested");
+}
+
+bool YouTubeController::finishWithoutPlayer()
+{
+	std::lock_guard<std::mutex> lock(cbMtx);
+	if (!recording || !stopRequested)
+		return false;
+
+	recording = false;
+	stopRequested = false;
+
+	SyncPoint end{};
+	end.reaction_time = std::chrono::duration<double>(
+				    recordingStopRequested - recordingStarted)
+				    .count();
+	end.youtube_time = end.relative_youtube_time =
+		end.youtube_first_play_time = -1.0;
+	end.event = "end";
+	if (!syncPoints.empty()) {
+		const SyncPoint last = syncPoints.back();
+		end.reaction_time =
+			std::max(end.reaction_time, last.reaction_time + 0.002);
+		end.youtube_time = last.youtube_time;
+		end.relative_youtube_time = last.relative_youtube_time;
+		end.youtube_first_play_time = last.youtube_first_play_time;
+		if (last.event == "youtube_play" && last.youtube_time >= 0.0) {
+			// The video was playing: assume it went on to the end.
+			end.youtube_time +=
+				end.reaction_time - last.reaction_time;
+			if (info.duration > 0.0)
+				end.youtube_time = std::min(end.youtube_time,
+							    info.duration);
+			end.relative_youtube_time = end.youtube_time;
+			SyncPoint pause = end;
+			pause.event = "youtube_pause";
+			pause.reaction_time -= 0.001;
+			syncPoints.push_back(pause);
+		}
+	}
+	syncPoints.push_back(end);
+	blog(LOG_WARNING,
+	     "[VirtuEdit] obs-player did not confirm the stop. Sync timing was closed without it (%zu points)",
+	     syncPoints.size());
+	return true;
 }
 
 void YouTubeController::clearSyncPoints()

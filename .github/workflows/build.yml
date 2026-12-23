@@ -305,6 +305,24 @@ jobs:
           & scripts/verify-windows-install.ps1 `
             -PluginDir (Join-Path $extractDir "virtuedit-obs")
 
+      - name: Install and uninstall with the .bat files
+        shell: pwsh
+        run: |
+          # A PC without any OBS plugin has no plugins folder yet.
+          $plugins = Join-Path $env:ProgramData "obs-studio\plugins"
+          if (Test-Path $plugins) { throw "Expected a PC without $plugins" }
+          $package = Join-Path $env:RUNNER_TEMP "virtuedit-windows-package"
+          foreach ($run in "first install", "update") {
+            cmd /c "`"$package\Install-Windows.bat`" < nul"
+            if ($LASTEXITCODE -ne 0) { throw "Install-Windows.bat failed: $run" }
+            & scripts/verify-windows-install.ps1
+          }
+          cmd /c "`"$package\Uninstall-Windows.bat`" < nul"
+          if ($LASTEXITCODE -ne 0) { throw "Uninstall-Windows.bat failed" }
+          if (Test-Path (Join-Path $plugins "virtuedit-obs")) {
+            throw "The plugin folder is still there after uninstalling"
+          }
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:

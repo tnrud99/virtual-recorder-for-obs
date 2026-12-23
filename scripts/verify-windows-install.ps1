@@ -13,7 +13,8 @@ if (!$PluginDir) {
     $PluginDir = Join-Path $env:ProgramData "obs-studio\plugins\virtuedit-obs"
 }
 
-$PluginDll = Join-Path $PluginDir "bin\64bit\virtuedit-obs.dll"
+$PluginDll = Join-Path $PluginDir "virtuedit-obs.dll"
+$PluginDllObs32 = Join-Path $PluginDir "bin\64bit\virtuedit-obs.dll"
 $DataDir = Join-Path $PluginDir "data"
 $FfmpegExe = Join-Path $DataDir "ffmpeg.exe"
 $EnglishLocale = Join-Path $DataDir "locale\en-US.ini"
@@ -33,6 +34,12 @@ if (!(Test-Path -LiteralPath $PluginDir -PathType Container)) {
 }
 if (!(Test-Path -LiteralPath $PluginDll -PathType Leaf)) {
     Fail "plugin DLL missing: $PluginDll"
+}
+if (!(Test-Path -LiteralPath $PluginDllObs32 -PathType Leaf)) {
+    Fail "plugin DLL for OBS 32 missing: $PluginDllObs32"
+}
+if ((Get-FileHash -LiteralPath $PluginDll).Hash -ne (Get-FileHash -LiteralPath $PluginDllObs32).Hash) {
+    Fail "the two plugin DLLs differ"
 }
 if (!(Test-Path -LiteralPath $DataDir -PathType Container)) {
     Fail "data folder missing: $DataDir"

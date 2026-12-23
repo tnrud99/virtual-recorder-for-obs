@@ -46,15 +46,17 @@ Keep the `_reaction` video and the `_sync.json` file together.
 1. Quit OBS Studio.
 2. Extract the downloaded ZIP (right-click > **Extract All**). The `.bat`
    file does not work from inside the ZIP.
-3. In the extracted folder, double-click **Install-Windows.bat**. If Windows
-   asks to allow changes, click **Yes** (copying into `C:\ProgramData` needs
-   administrator permission).
+3. In the extracted folder, double-click **Install-Windows.bat**.
 4. Open OBS Studio. If the dock is hidden, choose **Tools > Open Virtual Recorder**.
 
-If a blue "Windows protected your PC" screen appears, click **More info**,
-then **Run anyway**. It appears because the file is new and not yet widely
-downloaded. To confirm the file is unchanged, compare its SHA-256 hash with
-the one on the download page.
+Windows may show an "Open File - Security Warning" saying the publisher could
+not be verified. Windows shows it for files that are not digitally signed. If
+you downloaded the file from the download page, click **Run**. To confirm the
+file is unchanged, compare its SHA-256 hash with the one on the download page.
+
+Installing needs no administrator permission. Windows asks for it only when
+files from an earlier version, installed with administrator permission, have
+to be replaced. If it asks, click **Yes**.
 
 **Prefer not to run the `.bat` file?** It only copies one folder (open it in
 Notepad to check). Quit OBS, copy the `virtuedit-obs` folder into

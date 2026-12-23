@@ -1,6 +1,7 @@
 #pragma once
 
 #include "websocket-server.hpp"
+#include <chrono>
 #include <obs.h>
 #include <functional>
 #include <mutex>
@@ -54,6 +55,9 @@ public:
 	// Recording control
 	void startRecording();
 	void stopRecording();
+	// Closes the sync timing when the player never confirms the stop, for
+	// example because its page crashed. False if it was already closed.
+	bool finishWithoutPlayer();
 	void clearSyncPoints();
 
 	// Callbacks for dock UI updates
@@ -104,6 +108,8 @@ private:
 	bool recording = false;
 	bool stopRequested = false;
 	int recordingGeneration = 0;
+	std::chrono::steady_clock::time_point recordingStarted;
+	std::chrono::steady_clock::time_point recordingStopRequested;
 	std::string activeProducerId;
 
 	YouTubeInfo info;

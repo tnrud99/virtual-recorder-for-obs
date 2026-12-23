@@ -34,6 +34,8 @@ public:
 	void onSessionRestored();
 	void onFrontendSceneChanged();
 	void onCompositeRecordingStarted();
+	// OBS is closing. Its scenes still exist.
+	void onObsClosing();
 	void onCompositeRecordingReady(const std::string &path);
 
 protected:
@@ -50,6 +52,7 @@ private:
 	void onUrlSubmit();
 	void onCancelVideoChange();
 	void onStartRecording();
+	void showStartProblem(const QString &message);
 	void onOpenProjector();
 	void onVolumeChanged(int value);
 	void onStopRecording();
@@ -102,10 +105,11 @@ private:
 	std::string currentOutputFolder() const;
 	std::string selectedReactionOutputFormat() const;
 	void abortRecordingStart(const QString &message);
+	void onReactionInterrupted(WebcamRecorder::Problem problem);
 	void updateReadiness();
 	void updateVideoControls();
 	void updateReactionSettingsUI();
-	void onReactionSettingsEdited();
+	void onReactionSettingsEdited(bool videoChanged);
 	void onReactionFormatChanged();
 	void onReactionSettingsReset();
 	void updateResponsiveLayout();
@@ -203,6 +207,7 @@ private:
 	QWidget *recordingPage = nullptr;
 	QLabel *playbackLabel = nullptr;
 	QLabel *recTimeLabel = nullptr;
+	QLabel *recInterruptedLabel = nullptr;
 	QLabel *syncCountLabel = nullptr;
 	QPushButton *stopRecBtn = nullptr;
 	QSlider *volSliderRec = nullptr;
@@ -218,6 +223,7 @@ private:
 	QLabel *completeSyncLabel = nullptr;
 	QLabel *compositeStatusLabel = nullptr;
 	QLabel *reactStatusLabel = nullptr;
+	QLabel *reactProblemLabel = nullptr;
 	QLabel *jsonStatusLabel = nullptr;
 	QPushButton *openFolderBtn = nullptr;
 	QPushButton *recordAnotherBtn = nullptr;
@@ -239,6 +245,7 @@ private:
 	bool hasLastOverlay = false;
 	bool waitingForComposite = false;
 	bool compositePathReported = false;
+	bool syncClosedWithoutPlayer = false;
 	bool reactFinalizeFailed = false;
 	bool reactOutputNeedsAttention = false;
 	bool jsonOutputNeedsAttention = false;
@@ -250,11 +257,13 @@ private:
 	QString pendingVideoUrl;
 	QString fallbackVideoUrl;
 	QString recordingSceneName;
+	QString startProblem;
 	std::string recordingSceneUuid;
 	std::string loadedVideoId;
 	std::string pendingVideoId;
 	std::string fallbackVideoId;
 	std::string lastRecordingPath;
+	std::string endedCompositePath;
 	std::string lastReactBase; // shared base for react + sync json
 	std::string lastReactExpectedPath;
 	std::string lastReactionOutputFormat;

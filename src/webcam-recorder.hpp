@@ -6,12 +6,33 @@
 #include <functional>
 #include <string>
 #include <thread>
+#include <utility>
 
 class WebcamRecorder {
 public:
-	// (success, finalPath) — finalPath is the selected final container on success
-	using FinalizeCallback =
-		std::function<void(bool success, const std::string &finalPath)>;
+	enum class Problem {
+		None,
+		// The recording itself ended early or a part may be missing.
+		DiskFull,
+		StoppedEarly,
+		PartMissing,
+		// The recording is fine, but it is still an MKV.
+		NoRoomToConvert,
+		ConversionFailed,
+	};
+	struct FinalizeResult {
+		// The file was saved in the selected container.
+		bool success = false;
+		std::string finalPath;
+		// The video is shorter than the recording or damaged, for example
+		// because the disk filled up. The MKV is kept as well.
+		bool incomplete = false;
+		Problem problem = Problem::None;
+		// For NoRoomToConvert; 0 when the amounts are not known.
+		int64_t neededBytes = 0;
+		int64_t freeBytes = 0;
+	};
+	using FinalizeCallback = std::function<void(const FinalizeResult &)>;
 
 	WebcamRecorder() = default;
 	~WebcamRecorder();
@@ -24,6 +45,7 @@ public:
 		   const std::string &mkvPath, int reactionAudioMixerIdx,
 		   const ReactionEncoderCustomSettings *customSettings);
 
+	static bool obsUsesHdr();
 	static ReactionEncoderSettings
 	getEncoderSettings(int reactionAudioMixerIdx,
 			   const ReactionEncoderCustomSettings *customSettings);
@@ -33,11 +55,27 @@ public:
 	// onFinalize fires (on a background thread) with the resulting path.
 	void stop(const std::string &finalFormat, FinalizeCallback onFinalize);
 
+	// Called on an OBS thread when the recording ends before stop().
+	void setInterruptedCallback(std::function<void(Problem)> callback)
+	{
+		onInterrupted = std::move(callback);
+	}
+
 	bool isActive() const { return active; }
 	bool isFinalizing() const { return finalizing; }
 	std::string getOutputPath() const { return outPath; }
 
 private:
+	Problem earlyStopProblem() const
+	{
+		if (!stoppedEarly)
+			return Problem::None;
+		return diskFull ? Problem::DiskFull : Problem::StoppedEarly;
+	}
+	static void onOutputStopped(void *data, calldata_t *cd);
+	FinalizeResult convertBlocking(const std::string &mkvPath,
+				       const std::string &format,
+				       double recordedSeconds);
 	void cleanup();
 	void joinFinalizeThread();
 
@@ -50,5 +88,10 @@ private:
 	obs_output_t *fileOutput = nullptr;
 	std::atomic<bool> active{false};
 	std::atomic<bool> finalizing{false};
+	std::atomic<bool> stopRequested{false};
+	std::atomic<bool> stoppedEarly{false};
+	uint64_t startedAtNs = 0;
+	std::atomic<bool> diskFull{false};
+	std::function<void(Problem)> onInterrupted;
 	std::string outPath;
 };

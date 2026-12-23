@@ -135,6 +135,18 @@ static uint32_t protectedObsAudioMixerMask()
 	return protectedMask & kAllAudioMixers;
 }
 
+static ReactionEncoderCustomSettings
+sanitizeReactionEncoderCustom(ReactionEncoderCustomSettings s)
+{
+	s.crf = s.crf < 0 ? -1 : clampInt(s.crf, 0, 51);
+	s.videoBitrate = s.videoBitrate <= 0
+				 ? 0
+				 : clampInt(s.videoBitrate, 500, 100000);
+	s.audioBitrate = s.audioBitrate <= 0 ? 0
+					     : clampInt(s.audioBitrate, 64, 320);
+	return s;
+}
+
 static std::string sanitizeReactionOutputFormat(std::string value)
 {
 	std::transform(value.begin(), value.end(), value.begin(),
@@ -345,13 +357,18 @@ void SceneManager::saveConfig()
 			  micUsesExistingSource);
 	obs_data_set_int(data, "youtube_volume", savedVolume);
 	obs_data_set_bool(data, "reaction_encoder_custom",
-			  reactionEncoderCustom.enabled);
-	obs_data_set_int(data, "reaction_encoder_crf",
-			 reactionEncoderCustom.crf);
-	obs_data_set_int(data, "reaction_encoder_video_bitrate",
-			 reactionEncoderCustom.videoBitrate);
-	obs_data_set_int(data, "reaction_encoder_audio_bitrate",
-			 reactionEncoderCustom.audioBitrate);
+			  reactionEncoderCustom.enabled());
+	// Values that follow OBS are left out: 1.0.0 would misread them.
+	obs_data_set_bool(data, "reaction_encoder_custom_per_item", true);
+	if (reactionEncoderCustom.crf >= 0)
+		obs_data_set_int(data, "reaction_encoder_crf",
+				 reactionEncoderCustom.crf);
+	if (reactionEncoderCustom.videoBitrate > 0)
+		obs_data_set_int(data, "reaction_encoder_video_bitrate",
+				 reactionEncoderCustom.videoBitrate);
+	if (reactionEncoderCustom.audioBitrate > 0)
+		obs_data_set_int(data, "reaction_encoder_audio_bitrate",
+				 reactionEncoderCustom.audioBitrate);
 	obs_data_set_string(data, "reaction_output_format",
 			    reactionOutputFormat.c_str());
 	obs_data_set_bool(data, "onboarding_seen", onboardingSeen);
@@ -419,23 +436,19 @@ void SceneManager::loadConfig()
 		obs_data_get_bool(data, "mic_uses_existing_source");
 	if (obs_data_has_user_value(data, "youtube_volume"))
 		savedVolume = (int)obs_data_get_int(data, "youtube_volume");
-	if (obs_data_has_user_value(data, "reaction_encoder_custom"))
-		reactionEncoderCustom.enabled =
-			obs_data_get_bool(data, "reaction_encoder_custom");
-	if (obs_data_has_user_value(data, "reaction_encoder_crf"))
-		reactionEncoderCustom.crf = clampInt(
-			(int)obs_data_get_int(data, "reaction_encoder_crf"), 0,
-			51);
-	if (obs_data_has_user_value(data, "reaction_encoder_video_bitrate"))
-		reactionEncoderCustom.videoBitrate = clampInt(
-			(int)obs_data_get_int(data,
-					      "reaction_encoder_video_bitrate"),
-			500, 100000);
-	if (obs_data_has_user_value(data, "reaction_encoder_audio_bitrate"))
-		reactionEncoderCustom.audioBitrate = clampInt(
-			(int)obs_data_get_int(data,
-					      "reaction_encoder_audio_bitrate"),
-			64, 320);
+	reactionEncoderCustom = {};
+	if (obs_data_get_bool(data, "reaction_encoder_custom")) {
+		obs_data_set_default_int(data, "reaction_encoder_crf", -1);
+		reactionEncoderCustom = sanitizeReactionEncoderCustom(
+			{(int)obs_data_get_int(data, "reaction_encoder_crf"),
+			 (int)obs_data_get_int(data,
+					       "reaction_encoder_video_bitrate"),
+			 (int)obs_data_get_int(
+				 data, "reaction_encoder_audio_bitrate")});
+		if (!obs_data_get_bool(data, "reaction_encoder_custom_per_item"))
+			reactionEncoderCustom = virtuedit_custom_from_1_0_0(
+				reactionEncoderCustom);
+	}
 	if (obs_data_has_user_value(data, "reaction_output_format"))
 		reactionOutputFormat = sanitizeReactionOutputFormat(
 			obs_data_get_string(data, "reaction_output_format"));
@@ -538,19 +551,21 @@ SceneManager::getReactionEncoderCustomSettings() const
 void SceneManager::saveReactionEncoderCustomSettings(
 	const ReactionEncoderCustomSettings &settings)
 {
-	reactionEncoderCustom.enabled = settings.enabled;
-	reactionEncoderCustom.crf = clampInt(settings.crf, 0, 51);
-	reactionEncoderCustom.videoBitrate =
-		clampInt(settings.videoBitrate, 500, 100000);
-	reactionEncoderCustom.audioBitrate =
-		clampInt(settings.audioBitrate, 64, 320);
+	reactionEncoderCustom = sanitizeReactionEncoderCustom(settings);
 	saveConfig();
 }
 
 void SceneManager::clearReactionEncoderCustomSettings()
 {
-	reactionEncoderCustom.enabled = false;
+	reactionEncoderCustom = {};
 	saveConfig();
+}
+
+int SceneManager::expectedSeparatedTrackIndex() const
+{
+	return separatedTrack >= 0 ? separatedTrack
+				   : virtuedit_select_reaction_audio_track(
+					     protectedObsAudioMixerMask());
 }
 
 std::string SceneManager::getReactionOutputFormat() const

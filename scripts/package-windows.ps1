@@ -39,6 +39,9 @@ New-Item -ItemType Directory -Force -Path (Join-Path $PackageDir "data") | Out-N
 Copy-Item (Join-Path $RootDir "packaging/windows/Install-Windows.bat") (Join-Path $StageDir "Install-Windows.bat")
 Copy-Item (Join-Path $RootDir "packaging/windows/Uninstall-Windows.bat") (Join-Path $StageDir "Uninstall-Windows.bat")
 Copy-Item (Join-Path $RootDir "packaging/windows/INSTALL.txt") (Join-Path $StageDir "How to Install.txt")
+# OBS 33 and later load the plugin from its own folder; OBS 34 stops reading
+# bin/64bit. OBS 32 only reads bin/64bit. OBS 33 skips the second copy.
+Copy-Item $PluginDll (Join-Path $PackageDir "virtuedit-obs.dll")
 Copy-Item $PluginDll (Join-Path $PackageDir "bin/64bit/virtuedit-obs.dll")
 Copy-Item -Recurse (Join-Path $RootDir "data/*") (Join-Path $PackageDir "data")
 Copy-Item (Join-Path $RootDir "LICENSE") (Join-Path $PackageDir "LICENSE.txt")

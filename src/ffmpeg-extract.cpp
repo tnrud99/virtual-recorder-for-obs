@@ -1,6 +1,7 @@
 #include "ffmpeg-extract.hpp"
 #include <obs.h>
 #include <obs-module.h>
+#include <util/pipe.h>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -35,40 +36,6 @@ static std::wstring utf8ToWide(const std::string &value)
 			    static_cast<int>(value.size()), wide.data(), size);
 	return wide;
 }
-
-static std::wstring quoteWindowsArg(const std::string &arg)
-{
-	const std::wstring value = utf8ToWide(arg);
-	std::wstring quoted = L"\"";
-	int backslashes = 0;
-
-	for (wchar_t ch : value) {
-		if (ch == L'\\') {
-			backslashes++;
-			continue;
-		}
-		if (ch == L'"') {
-			quoted.append(backslashes * 2 + 1, L'\\');
-			quoted += L'"';
-			backslashes = 0;
-			continue;
-		}
-		quoted.append(backslashes, L'\\');
-		backslashes = 0;
-		quoted += ch;
-	}
-
-	quoted.append(backslashes * 2, L'\\');
-	quoted += L"\"";
-	return quoted;
-}
-
-static void deleteFileUtf8(const std::string &path)
-{
-	const std::wstring widePath = utf8ToWide(path);
-	if (!widePath.empty())
-		DeleteFileW(widePath.c_str());
-}
 #endif
 
 static bool fileExists(const std::string &path)
@@ -84,6 +51,7 @@ static bool fileExists(const std::string &path)
 #endif
 }
 
+#ifndef _WIN32
 // Run a process safely without shell interpretation (no command injection).
 // Returns exit code, or -1 on spawn failure.
 static int runProcess(const std::vector<std::string> &args)
@@ -91,36 +59,6 @@ static int runProcess(const std::vector<std::string> &args)
 	if (args.empty())
 		return -1;
 
-#ifdef _WIN32
-	// Build a quoted command line for CreateProcessW.
-	std::wstring cmdLine;
-	for (size_t i = 0; i < args.size(); i++) {
-		if (i > 0)
-			cmdLine += L' ';
-		cmdLine += quoteWindowsArg(args[i]);
-	}
-
-	STARTUPINFOW si = {};
-	si.cb = sizeof(si);
-	si.dwFlags = STARTF_USESHOWWINDOW;
-	si.wShowWindow = SW_HIDE;
-	PROCESS_INFORMATION pi = {};
-
-	if (!CreateProcessW(nullptr, cmdLine.data(),
-			    nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-			    nullptr, nullptr, &si, &pi)) {
-		blog(LOG_ERROR, "[VirtuEdit] CreateProcess failed for: %s",
-		     args[0].c_str());
-		return -1;
-	}
-
-	WaitForSingleObject(pi.hProcess, INFINITE);
-	DWORD exitCode = 1;
-	GetExitCodeProcess(pi.hProcess, &exitCode);
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
-	return static_cast<int>(exitCode);
-#else
 	std::vector<char *> argv;
 	for (const auto &a : args)
 		argv.push_back(const_cast<char *>(a.c_str()));
@@ -138,8 +76,8 @@ static int runProcess(const std::vector<std::string> &args)
 	int status;
 	waitpid(pid, &status, 0);
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-#endif
 }
+#endif
 
 // Search PATH environment variable for a named binary.
 static std::string findInPath(const char *name)
@@ -231,37 +169,60 @@ std::string FfmpegExtract::findFfmpeg()
 	return "";
 }
 
+// Runs ffmpeg without a shell and collects what it writes to stderr.
+// Returns the exit code, or -1 when it could not be started.
+static int runFfmpeg(const std::vector<std::string> &args, std::string &error)
+{
+	os_process_args_t *processArgs = os_process_args_create(args[0].c_str());
+	for (size_t i = 1; i < args.size(); i++)
+		os_process_args_add_arg(processArgs, args[i].c_str());
+	os_process_pipe_t *pipe = os_process_pipe_create2(processArgs, "r");
+	os_process_args_destroy(processArgs);
+	if (!pipe) {
+		error = "ffmpeg could not be started";
+		return -1;
+	}
+
+	// Read to the end, or a full pipe would block ffmpeg. The first lines
+	// name the cause.
+	constexpr size_t errorLimit = 4096;
+	uint8_t buffer[1024];
+	size_t count = 0;
+	while ((count = os_process_pipe_read_err(pipe, buffer,
+						 sizeof(buffer))) > 0) {
+		if (error.size() < errorLimit)
+			error.append(reinterpret_cast<char *>(buffer), count);
+	}
+	return os_process_pipe_destroy(pipe);
+}
+
 bool FfmpegExtract::remuxBlocking(const std::string &inputPath,
 				  const std::string &outputPath,
-				  bool deleteSource)
+				  std::string &error)
 {
+	error.clear();
 	std::string ffmpeg = findFfmpeg();
-	if (ffmpeg.empty())
+	if (ffmpeg.empty()) {
+		error = "ffmpeg not found";
 		return false;
+	}
 
-	std::vector<std::string> args = {ffmpeg,       "-i",          inputPath,
-					 "-c",         "copy",        "-movflags",
-					 "+faststart", "-y",          outputPath};
+	std::vector<std::string> args = {ffmpeg,      "-nostdin", "-loglevel",
+					 "error",     "-i",       inputPath,
+					 "-c",        "copy",     "-movflags",
+					 "+faststart", "-y",      outputPath};
 
 	blog(LOG_INFO, "[VirtuEdit] remux: %s -> %s", inputPath.c_str(),
 	     outputPath.c_str());
 
-	int ret = runProcess(args);
-	bool success = (ret == 0) && fileExists(outputPath);
-
-	if (success) {
-		blog(LOG_INFO, "[VirtuEdit] Remuxed: %s", outputPath.c_str());
-		if (deleteSource) {
-#ifdef _WIN32
-			deleteFileUtf8(inputPath);
-#else
-			remove(inputPath.c_str());
-#endif
-		}
-	} else {
-		blog(LOG_ERROR, "[VirtuEdit] remux failed (exit code %d)", ret);
-	}
-
+	const int ret = runFfmpeg(args, error);
+	const bool success = (ret == 0) && fileExists(outputPath);
+	if (!success)
+		blog(LOG_ERROR, "[VirtuEdit] remux failed (exit code %d): %s",
+		     ret, error.c_str());
+	else if (!error.empty())
+		blog(LOG_WARNING, "[VirtuEdit] remux reported: %s",
+		     error.c_str());
 	return success;
 }
 
