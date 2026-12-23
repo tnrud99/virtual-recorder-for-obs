@@ -80,7 +80,7 @@ configure_file(
 # --- Qt6 ---
 # Compile against the same Qt minor release bundled with the supported OBS
 # release. Qt is not packaged with this plugin; OBS supplies it at runtime.
-find_package(Qt6 REQUIRED COMPONENTS Widgets Core Network)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Core)
 qt6_standard_project_setup()
 
 # --- Plugin sources ---
@@ -135,7 +135,6 @@ if(APPLE)
     target_link_libraries(${PROJECT_NAME} PRIVATE
         Qt6::Widgets
         Qt6::Core
-        Qt6::Network
         websockets
     )
     target_link_options(${PROJECT_NAME} PRIVATE
@@ -162,7 +161,6 @@ else()
         ${OBS_FRONTEND_LIB}
         Qt6::Widgets
         Qt6::Core
-        Qt6::Network
         websockets
     )
 
@@ -243,4 +241,21 @@ if(BUILD_TESTING)
     )
     add_test(NAME reaction-encoder-settings
         COMMAND reaction-encoder-settings-test)
+
+    # Run it with --live to fetch the real manifest as well.
+    add_executable(recorder-update-test
+        tests/recorder-update.cpp
+        src/recorder-update.cpp
+    )
+    target_include_directories(recorder-update-test PRIVATE src)
+    target_compile_definitions(recorder-update-test PRIVATE
+        VIRTUEDIT_VERSION="${PROJECT_VERSION}"
+    )
+    target_link_libraries(recorder-update-test PRIVATE Qt6::Core)
+    set_target_properties(recorder-update-test PROPERTIES
+        AUTOMOC OFF
+        AUTOUIC OFF
+        AUTORCC OFF
+    )
+    add_test(NAME recorder-update COMMAND recorder-update-test)
 endif()

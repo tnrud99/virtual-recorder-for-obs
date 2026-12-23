@@ -2,17 +2,15 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QOperatingSystemVersion>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QStringList>
-#include <QTimer>
 #include <utility>
 
 namespace {
 constexpr qsizetype ManifestLimit = 16 * 1024;
-constexpr int RequestTimeoutMs = 8000;
+constexpr int RequestTimeoutSeconds = 8;
 
 QVersionNumber parseVersion(const QString &text)
 {
@@ -42,6 +40,17 @@ QString platformChannel()
 	return QStringLiteral("macos-x64");
 #else
 	return {};
+#endif
+}
+
+// macOS and Windows 10 or later both include curl.
+QString systemCurl()
+{
+#ifdef Q_OS_WIN
+	return qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
+	       QStringLiteral("\\System32\\curl.exe");
+#else
+	return QStringLiteral("/usr/bin/curl");
 #endif
 }
 
@@ -98,6 +107,41 @@ std::optional<RecorderUpdate> findRecorderUpdate(
 	return RecorderUpdate{version, url};
 }
 
+void fetchRecorderManifest(QObject *context,
+			   std::function<void(const QByteArray &)> onManifest)
+{
+	// OBS ships Qt without its TLS plugins, so Qt cannot open https links.
+	auto *curl = new QProcess(context);
+	QObject::connect(curl, &QProcess::errorOccurred, curl,
+		[curl](QProcess::ProcessError error) {
+			if (error != QProcess::FailedToStart)
+				return;
+			qWarning("[VirtuEdit] Update check failed: curl did not start");
+			curl->deleteLater();
+		});
+	QObject::connect(curl, &QProcess::finished, context,
+		[curl, onManifest = std::move(onManifest)](
+			int exitCode, QProcess::ExitStatus status) {
+			curl->deleteLater();
+			if (status != QProcess::NormalExit || exitCode != 0) {
+				qWarning("[VirtuEdit] Update check failed: curl exit code %d",
+					 exitCode);
+				return;
+			}
+			onManifest(curl->readAllStandardOutput());
+		});
+	// -q ignores the user's curl settings. It has to come first.
+	curl->start(systemCurl(),
+		    {QStringLiteral("-q"), QStringLiteral("--silent"),
+		     QStringLiteral("--fail"), QStringLiteral("--proto"),
+		     QStringLiteral("=https"), QStringLiteral("--max-time"),
+		     QString::number(RequestTimeoutSeconds),
+		     QStringLiteral("--max-filesize"),
+		     QString::number(ManifestLimit),
+		     QStringLiteral("https://virtuedit.com/recorder-update.json")},
+		    QIODevice::ReadOnly);
+}
+
 void checkRecorderUpdate(QObject *context, const QString &obsVersion,
 			 std::function<void(const RecorderUpdate &)> onUpdate)
 {
@@ -105,29 +149,11 @@ void checkRecorderUpdate(QObject *context, const QString &obsVersion,
 	if (channel.isEmpty())
 		return;
 
-	auto *network = new QNetworkAccessManager(context);
-	QNetworkRequest request(
-		QUrl(QStringLiteral("https://virtuedit.com/recorder-update.json")));
-	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-			     QNetworkRequest::SameOriginRedirectPolicy);
-	auto *reply = network->get(request);
-	reply->setReadBufferSize(ManifestLimit + 1);
-
-	QTimer::singleShot(RequestTimeoutMs, reply, &QNetworkReply::abort);
-	QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply]() {
-		if (reply->bytesAvailable() > ManifestLimit)
-			reply->abort();
-	});
-	QObject::connect(reply, &QNetworkReply::finished, context,
-		[network, reply, channel, obsVersion, onUpdate = std::move(onUpdate)]() {
-			network->deleteLater();
-			if (reply->error() != QNetworkReply::NoError ||
-			    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
-				    .toInt() != 200)
-				return;
-
+	fetchRecorderManifest(context,
+		[channel, obsVersion, onUpdate = std::move(onUpdate)](
+			const QByteArray &manifest) {
 			const auto update = findRecorderUpdate(
-				reply->readAll(), channel,
+				manifest, channel,
 				QStringLiteral(VIRTUEDIT_VERSION), obsVersion,
 				QOperatingSystemVersion::current().version());
 			if (update)

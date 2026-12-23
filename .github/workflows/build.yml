@@ -260,7 +260,11 @@ jobs:
       - name: Run C++ tests
         shell: pwsh
         run: |
+          $env:PATH = "$env:QT_PREFIX\bin;$env:PATH"
           ctest --test-dir build-windows -C Release --output-on-failure
+          $updateTest = Get-ChildItem build-windows -Recurse -Filter recorder-update-test.exe | Select-Object -First 1
+          & $updateTest.FullName --live
+          if ($LASTEXITCODE -ne 0) { throw "The update check could not fetch its manifest" }
 
       - name: Validate JSON contract
         shell: pwsh
